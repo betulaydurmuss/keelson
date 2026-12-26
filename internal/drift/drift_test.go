@@ -55,3 +55,13 @@ func TestMarks(t *testing.T) {
 		t.Error("letters")
 	}
 }
+
+func TestLevels(t *testing.T) {
+	if r := build(t, "keys: {p: {same: true}}", "p: x", "p: y")[0]; r.Cells[0].Level != "" || r.Cells[1].Level != check.Bad {
+		t.Errorf("a finding about several environments: %+v", r)
+	}
+	r := build(t, "keys: {p: port}", "p: 0", "p: 80")[0]
+	if r.Level != check.Bad || r.Cells[0].Level != check.Bad || r.Cells[1].Level != "" || r.Type != "port" || r.Cells[0].Group != 1 || r.Cells[1].Group != 2 {
+		t.Errorf("%+v", r)
+	}
+}

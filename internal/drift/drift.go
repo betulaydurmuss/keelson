@@ -73,6 +73,7 @@ func Build(s *project.Snapshot, found []check.Finding) []Row {
 	for _, r := range rows {
 		r.judge()
 		r.groups()
+		r.levels(found)
 		out = append(out, *r)
 	}
 	return out
@@ -171,4 +172,19 @@ func letters(n int) string {
 		return letters(n/26-1) + letters(n%26)
 	}
 	return string(rune('A' + n))
+}
+
+func (r *Row) levels(found []check.Finding) {
+	worse := func(a, b string) string { return check.Worst([]check.Finding{{Level: a}, {Level: b}}) }
+	for _, f := range found {
+		if f.Path != r.Path {
+			continue
+		}
+		r.Level = worse(r.Level, f.Level)
+		for i := range r.Cells {
+			if c := &r.Cells[i]; f.Env == c.Env || f.Env == "" && f.File == c.File && f.Line == c.Line {
+				c.Level = worse(c.Level, f.Level)
+			}
+		}
+	}
 }
