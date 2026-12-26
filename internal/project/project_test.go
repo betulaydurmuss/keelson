@@ -80,3 +80,16 @@ func TestFormats(t *testing.T) {
 		t.Error("read a file of no format")
 	}
 }
+
+func TestTry(t *testing.T) {
+	s, err := Load(folder(t, "keelson.yaml", schemaText))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e := s.Try("prod", "env", "A=1"); !e.Live || e.Root.Get("A").File != "this text" {
+		t.Errorf("%+v", e)
+	}
+	if e := s.Try("dev", "json", "{"); e.Files[0].Err == nil {
+		t.Error("read half a file")
+	}
+}

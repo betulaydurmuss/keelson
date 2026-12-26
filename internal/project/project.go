@@ -148,3 +148,19 @@ func (s *Snapshot) Env(name string) *Env {
 	}
 	return nil
 }
+
+// Try is an environment made of a text that is in no file.
+func (s *Snapshot) Try(like, format, text string) *Env {
+	out := &Env{Env: schema.Env{Name: like}, Root: &tree.Node{Kind: tree.Map}}
+	if e := s.Env(like); e != nil {
+		out.Live = e.Live
+	}
+	f := File{Name: "this text"}
+	doc, err := Parse(format, text)
+	if f.Err = err; err == nil {
+		f.Notes = doc.Notes
+		out.add(f.Name, doc.Root)
+	}
+	out.Files = []File{f}
+	return out
+}
