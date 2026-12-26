@@ -115,3 +115,99 @@ func whole(s string) (int64, bool) {
 	i, err := strconv.ParseInt(digits, base, 64)
 	return i, err == nil
 }
+
+// literal reads a text after | or >.
+func (p *parser) literal(parent int) (*tree.Node, error) {
+	n := p.node(tree.String)
+	folded := p.next() == '>'
+	chomp, indent := byte(0), -1
+	for ; !space(p.peek()); p.pos++ {
+		switch c := p.peek(); {
+		case (c == '-' || c == '+') && chomp == 0:
+			chomp = c
+		case c >= '1' && c <= '9' && indent < 0:
+			indent = max(parent, 0) + int(c-'0')
+		default:
+			return nil, p.fail("only + or - and a digit may follow | and >")
+		}
+	}
+	if err := p.lineEnd(); err != nil {
+		return nil, err
+	}
+	p.pos += len(p.lineRest())
+	var lines []string
+	for p.pos < len(p.src) {
+		p.next() // the end of the line before
+		line := p.lineRest()
+		deep := len(line) - len(strings.TrimLeft(line, " "))
+		if blank := deep == len(line); !blank {
+			if indent < 0 {
+				indent = deep
+			}
+			if deep < indent || deep <= parent || p.marker("---") || p.marker("...") {
+				break
+			}
+		}
+		if indent < 0 { // empty lines before the text
+			line = line[len(line):]
+			p.pos += deep
+		}
+		lines = append(lines, line[min(len(line), max(indent, 0)):])
+		p.pos += len(line)
+	}
+	end := len(lines)
+	for end > 0 && lines[end-1] == "" {
+		end--
+	}
+	text := strings.Join(lines[:end], "\n")
+	if folded {
+		text = foldLines(lines[:end])
+	}
+	switch {
+	case chomp == '+':
+		text += strings.Repeat("\n", len(lines)-end)
+		if end > 0 && !strings.HasSuffix(p.src[:p.pos], "\n") {
+			break
+		}
+		if end > 0 && len(lines) == end {
+			text += "\n"
+		}
+	case chomp == 0 && end > 0:
+		text += "\n"
+	}
+	n.Text = text
+	return n, nil
+}
+
+// foldLines joins lines with spaces. Empty lines and lines that are
+// indented further keep their breaks.
+func foldLines(lines []string) string {
+	var b strings.Builder
+	breaks := 0
+	for i, l := range lines {
+		if l == "" {
+			breaks++
+			continue
+		}
+		if i > 0 {
+			prev := i - 1
+			for prev > 0 && lines[prev] == "" {
+				prev--
+			}
+			switch deep := l[0] == ' ' || l[0] == '\t' || lines[prev] != "" && (lines[prev][0] == ' ' || lines[prev][0] == '\t'); {
+			case deep || lines[prev] == "":
+				b.WriteString(strings.Repeat("\n", i-prev))
+				if lines[prev] == "" { // the text starts with empty lines
+					break
+				}
+			case breaks > 0:
+				b.WriteString(strings.Repeat("\n", breaks))
+			default:
+				b.WriteByte(' ')
+			}
+		}
+		b.WriteString(l)
+		breaks = 0
+	}
+	return b.String()
+}

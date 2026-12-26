@@ -53,6 +53,19 @@ func TestScalars(t *testing.T) {
 	})
 }
 
+func TestLiterals(t *testing.T) {
+	same(t, map[string]string{
+		"a: |\n  x\n    y\n\n  z\n\nb: 1":                   `{"a":"x\n  y\n\nz\n","b":1}`,
+		"a: |-\n  x\nb: |+\n  y\n\n":                        `{"a":"x","b":"y\n\n"}`,
+		"a: >\n  one\n  two\n\n  three\n    four\n  five\n": `{"a":"one two\nthree\n  four\nfive\n"}`,
+		"a: |2\n    x\n  y\n":                               `{"a":"  x\ny\n"}`,
+		"- |\n x\n- >- # c\n y\n z":                         `["x\n","y z"]`,
+		"a: |\nb: 1":                                        `{"a":"","b":1}`,
+	})
+	same(t, map[string]string{"a: |\n  \n\n  x\nb: |-\n   \n": `{"a":"\n\nx\n","b":""}`})
+	refuses(t, map[string]string{"a: |x\n  b": "only + or -"})
+}
+
 func TestFlow(t *testing.T) {
 	same(t, map[string]string{
 		"a: [1, 'b, c', {d: e, \"f\":2, g}, [], {},]\nh: {i: http://x/y?z=1}": `{"a":[1,"b, c",{"d":"e","f":2,"g":null},[],{}],"h":{"i":"http://x/y?z=1"}}`,

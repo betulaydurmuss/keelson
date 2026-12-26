@@ -256,6 +256,8 @@ func (p *parser) value(parent int, compact bool, pr props) (*tree.Node, error) {
 	switch c := p.peek(); {
 	case c == '?' && space(p.at(1)):
 		return nil, p.fail("keys written with ? are not supported")
+	case c == '|' || c == '>':
+		return p.literal(parent)
 	case c == '[' || c == '{' || c == '"' || c == '\'' || c == '*':
 		n, err := p.flow()
 		if err != nil {
