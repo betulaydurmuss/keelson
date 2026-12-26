@@ -72,6 +72,10 @@ func (p *parser) plainLine() (text string, comment bool) {
 var (
 	integer = regexp.MustCompile(`^[-+]?[0-9]+$`)
 	float   = regexp.MustCompile(`^[-+]?(\.[0-9]+|[0-9]+(\.[0-9]*)?)([eE][-+]?[0-9]+)?$`)
+	oldBool = regexp.MustCompile(`^(?:yes|Yes|YES|no|No|NO|on|On|ON|off|Off|OFF)$`)
+	oldOct  = regexp.MustCompile(`^[-+]?0[0-7]+$`)
+	clock   = regexp.MustCompile(`^[-+]?[1-9][0-9]*(:[0-5]?[0-9])+$`)
+	lostEnd = regexp.MustCompile(`^[0-9]+\.[0-9]*[1-9]0+$|^[0-9]+\.[1-9]0+$`)
 )
 
 // resolve finds out what a text without quotes stands for, after the core
@@ -93,6 +97,7 @@ func (p *parser) resolve(n *tree.Node) {
 		n.Kind, n.Text = tree.Float, strings.TrimPrefix(strings.Replace(strings.ToLower(s), ".", "", 1), "+")
 		return
 	}
+	p.traps(n)
 	if i, ok := whole(s); ok {
 		n.Kind, n.Text = tree.Int, strconv.FormatInt(i, 10)
 	} else if float.MatchString(s) {
@@ -114,6 +119,24 @@ func whole(s string) (int64, bool) {
 	}
 	i, err := strconv.ParseInt(digits, base, 64)
 	return i, err == nil
+}
+
+// traps notes texts that readers do not agree on.
+func (p *parser) traps(n *tree.Node) {
+	s, msg := n.Text, ""
+	switch {
+	case oldBool.MatchString(s):
+		msg = s + " is a text here, but true or false for readers of YAML 1.1"
+	case oldOct.MatchString(s):
+		msg = s + " is read as an octal number by YAML 1.1"
+	case clock.MatchString(s):
+		msg = s + " is a number of seconds for readers of YAML 1.1"
+	case lostEnd.MatchString(s):
+		msg = s + " is a number and loses its last zero"
+	default:
+		return
+	}
+	p.note(tree.Trap, msg+"; quote it or write it another way", n.Line, n.Col)
 }
 
 // literal reads a text after | or >.

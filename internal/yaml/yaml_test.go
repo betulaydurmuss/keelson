@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	"github.com/betulaydurmuss/keelson/internal/tree"
 )
 
 func same(t *testing.T, cases map[string]string) {
@@ -100,4 +102,21 @@ func TestMistakes(t *testing.T) {
 		"a: - b": "line of its own", "a: 1\nb": "a key with a colon", "a: 1\n---\nb: 2": "second document", "a: @x": "cannot start with @", "? a\n: b": "not supported", "a: \xff": "UTF-8",
 		"- a\nb: 1": "does not belong", strings.Repeat("[", 200): "too deep", "a:\n    b: 1\n      c: 2": "cannot stand here", "a:\n  - b: 1\n     c: 2": "cannot stand here",
 	})
+}
+
+func TestNotes(t *testing.T) {
+	d, err := Parse("a:\n  - x: no\n    v: 3.10\nmode: 0644\nat: 12:30\nok: [\"no\", 1.0, 10.5]\nb: 1\nb: 2\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, n := range d.Notes {
+		got = append(got, n.Code+" "+n.Path)
+	}
+	if s := strings.Join(got, ", "); s != "yaml-trap a.0.x, yaml-trap a.0.v, yaml-trap mode, yaml-trap at, duplicate-key b" || d.Notes[1].Line != 3 || d.Notes[1].Col != 8 {
+		t.Errorf("%s %+v", s, d.Notes[1])
+	}
+	if d.Root.Get("b").Text != "2" || d.Root.Get("mode").Kind != tree.Int {
+		t.Error("values")
+	}
 }
