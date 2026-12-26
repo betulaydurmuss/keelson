@@ -59,3 +59,12 @@ func TestMistakes(t *testing.T) {
 		}
 	}
 }
+
+func FuzzParse(f *testing.F) {
+	f.Add("A=1\nB=\"${A}\\n\"")
+	f.Fuzz(func(t *testing.T, s string) {
+		if d, err := Parse(s); (d == nil) == (err == nil) {
+			t.Error("neither a file nor a mistake")
+		}
+	})
+}
