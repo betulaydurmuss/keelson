@@ -48,7 +48,7 @@ keys:
 		t.Fatalf("%+v", s)
 	}
 	port, level, token, public := s.Rules[0], s.Rules[1], s.Rules[2], s.Rules[3]
-	if port.Type != "port" || !level.HasDefault || level.Default != "info" || !token.In("prod") || token.In("dev") || public.Secret || port.Line != 7 {
+	if port.Type != "port" || !level.HasDefault || level.Default != "info" || !token.Secret || !token.In("prod") || token.In("dev") || public.Secret || port.Line != 7 {
 		t.Errorf("%+v %+v %+v", port, level, token)
 	}
 }
@@ -154,5 +154,24 @@ func TestMatch(t *testing.T) {
 	}
 	if !slices.Equal(got, []string{"x.p.y", "x.q.y"}) {
 		t.Error(got)
+	}
+}
+
+func TestSecrets(t *testing.T) {
+	for name, want := range map[string]bool{"DB_PASSWORD": true, "apiKey": true, "API_KEY": true, "token": true, "JWT_SECRET_BASE64": true, "sessionKey": true, "KEYBOARD": false, "TOKEN_URL": false, "monkey": false, "PASSWORD_MIN_LENGTH": false, "public_key": false, "client-secret": true} {
+		if Secretive([]string{"x", name}) != want {
+			t.Error(name)
+		}
+	}
+	s := read(t, "environments: {dev: x}\nkeys: {pin: {secret: true}, token: {secret: false}, users: {type: list}}")
+	for src, want := range map[string]string{
+		"pin: 1234": "(hidden)", "token: abc": "abc", "users: [{name: a, password: b}]": "[{name: a, password: (hidden)}]", "db: 'postgres://app:hush@db/x'": "postgres://app:(hidden)@db/x",
+		"password: ''": "", "password: '${DB}'": "${DB}", "n: ~": "null", "all: {token: [a, b]}": "{token: [(hidden), (hidden)]}",
+	} {
+		e := value(t, src).Items[0]
+		got, hidden := s.Show([]string{e.Key}, e.Value)
+		if got != want || hidden != strings.Contains(want, Hidden) {
+			t.Errorf("%s: %q %v", src, got, hidden)
+		}
 	}
 }

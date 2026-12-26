@@ -200,6 +200,9 @@ func (s *Schema) rules(n *tree.Node) error {
 		if err != nil {
 			return err
 		}
+		if e.Value.Get("secret") == nil {
+			r.Secret = Secretive(r.keys)
+		}
 		if err := r.agree(e); err != nil {
 			return err
 		}

@@ -1,7 +1,9 @@
 package schema
 
 import (
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/betulaydurmuss/keelson/internal/tree"
@@ -115,6 +117,65 @@ func At(root *tree.Node, keys []string) *tree.Node {
 	}
 	return root
 }
+
+var (
+	secretName = regexp.MustCompile(`(?i)(?:^|[_.-])(?:pass|passwd|password|passphrase|pwd|secret|secrets|token|credential|credentials|apikey|(?:api|private|access|encryption|signing|session|master)[_-]?key|salt)(?:$|[_.-](?:base64|b64|hash|value|key|old|new|[0-9]+)$)`)
+	camel      = regexp.MustCompile(`([a-z0-9])([A-Z])`)
+)
+
+// Secretive tells whether the name of a setting sounds like a secret.
+func Secretive(keys []string) bool {
+	for i := len(keys) - 1; i >= 0; i-- {
+		if _, err := strconv.Atoi(keys[i]); err == nil {
+			continue // the place in a list
+		}
+		return secretName.MatchString(camel.ReplaceAllString(keys[i], "${1}_$2"))
+	}
+	return false
+}
+
+// Secret tells whether the value under a path must not be shown.
+func (s *Schema) Secret(keys []string) bool {
+	for i := len(keys); i > 0; i-- {
+		if r := s.Rule(keys[:i]); r != nil {
+			return r.Secret || i < len(keys) && Secretive(keys)
+		}
+	}
+	return Secretive(keys)
+}
+
+// Hidden stands in for a secret.
+const Hidden = "(hidden)"
+
+var userinfo = regexp.MustCompile(`([a-zA-Z][a-zA-Z0-9+.-]*://[^\s/:@]*):[^\s/@]+@`)
+
+// Show writes a value on one line without its secrets, and tells whether
+// something was left out.
+func (s *Schema) Show(keys []string, n *tree.Node) (string, bool) {
+	hidden := false
+	var masked func(n *tree.Node, keys []string) *tree.Node
+	masked = func(n *tree.Node, keys []string) *tree.Node {
+		out := *n
+		if len(n.Items) == 0 && n.Text != "" {
+			if s.Secret(keys) && !reference.MatchString(n.Text) {
+				hidden = true
+				return &tree.Node{Kind: tree.String, Text: Hidden}
+			}
+			if out.Text = userinfo.ReplaceAllString(n.Text, "$1:"+Hidden+"@"); out.Text != n.Text {
+				hidden = true
+			}
+		}
+		out.Items = nil
+		for _, e := range n.Items {
+			e.Value = masked(e.Value, append(slices.Clone(keys), e.Key))
+			out.Items = append(out.Items, e)
+		}
+		return &out
+	}
+	return Compact(masked(n, keys)), hidden
+}
+
+var reference = regexp.MustCompile(`^\$\{[A-Za-z_][A-Za-z0-9_]*\}$|^\$[A-Za-z_][A-Za-z0-9_]*$`)
 
 // Compact writes a value on one line.
 func Compact(n *tree.Node) string {
