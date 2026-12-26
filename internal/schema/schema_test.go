@@ -1,6 +1,7 @@
 package schema
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -128,5 +129,30 @@ func TestLooseValues(t *testing.T) {
 				t.Errorf("%s: %q gives %v", s.Rules[i].Path, s2, p)
 			}
 		}
+	}
+}
+
+func TestMatch(t *testing.T) {
+	s := read(t, "environments: {dev: x}\nkeys: {a.b: int, a.*: bool, '**': any, 'x.*.y': port, l: {type: list}, 'm.*.n': int}")
+	for path, want := range map[string]string{"a.b": "a.b", "a.c": "a.*", "a": "**", "x.1.y": "x.*.y", "x.1.z": "**"} {
+		keys, _ := tree.Split(path)
+		if got := s.Rule(keys); got == nil || got.Path != want {
+			t.Errorf("%s: %+v", path, got)
+		}
+	}
+	root := value(t, "l: [1, {a: 2}]\nm: [{n: 1}, {n: 2, o: [3]}]\nx: {p: {y: 1}, q: {}}\ne: {}")
+	var got []string
+	for _, u := range s.Units(root) {
+		got = append(got, u.Path)
+	}
+	if g := strings.Join(got, " "); g != "l m.0.n m.1.n m.1.o x.p.y x.q e" {
+		t.Error(g)
+	}
+	got = nil
+	for _, p := range s.Rules[3].Places(root) {
+		got = append(got, tree.Join(p...))
+	}
+	if !slices.Equal(got, []string{"x.p.y", "x.q.y"}) {
+		t.Error(got)
 	}
 }
