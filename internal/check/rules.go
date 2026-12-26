@@ -1,0 +1,44 @@
+// Package check compares the files of all environments with the schema and
+// with each other.
+package check
+
+// Levels of findings.
+const (
+	Bad  = "bad"  // it will not start, or start wrong
+	Warn = "warn" // it is likely a mistake
+	Info = "info"
+)
+
+// Code is an entry of the catalog.
+type Code struct {
+	Code  string `json:"code"`
+	Level string `json:"level"`
+	Title string `json:"title"`
+	Why   string `json:"why"`
+	Fix   string `json:"fix"`
+}
+
+// Codes lists everything that is looked for.
+var Codes = []Code{
+	{"unreadable", Bad, "A file cannot be read", "Whatever reads it at the start will stop at the same place.", "Mend the line that is named."},
+	{"no-file", Bad, "A file is missing", "The environment is judged without it, so other findings may follow from this one.", "Add the file, or end its name in the schema with a question mark if it may be missing."},
+	{"empty", Bad, "A required setting is empty", "An empty text passes many checks and fails at the first use.", "Give it a value."},
+	{"wrong-type", Bad, "The value has another type", "It is refused at the start or turned into something nobody meant.", "Write the value as the type asks, or change the type."},
+	{"not-allowed", Bad, "The value is none of those allowed", "Programs often fall back to a default without a word.", "Use one of the values, or add this one to the schema."},
+	{"out-of-range", Bad, "The value is too small or too large", "The limits are there because something breaks beyond them.", "Change the value, or the limits."},
+	{"no-match", Bad, "The value does not match the pattern", "It has another shape than what reads it expects.", "Change the value, or the pattern."},
+	{"duplicate-key", Bad, "A setting is written twice in one file", "Only the last one counts, and some readers refuse the file.", "Remove one of the two."},
+	{"yaml-trap", Warn, "A value that YAML readers do not agree on", "One reads a text where another reads true, or a number.", "Put it in quotes."},
+	{"unresolved", Warn, "A variable that is not set above", "It is left as it is written or becomes empty.", "Set the variable first, or put the value in single quotes if the $ is part of it."},
+	{"deprecated", Warn, "A setting that is on its way out", "The schema says what to use instead.", "Move to the new setting."},
+	{"wrong-place", Warn, "A setting where it does not belong", "The schema limits it to other environments.", "Remove it here, or add the environment to only."},
+}
+
+func level(code string) string {
+	for _, c := range Codes {
+		if c.Code == code {
+			return c.Level
+		}
+	}
+	return Warn
+}

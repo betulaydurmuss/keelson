@@ -1,0 +1,101 @@
+package check
+
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/betulaydurmuss/keelson/internal/project"
+)
+
+// load writes a schema and the files dev.yaml, live.yaml and more.
+func load(t *testing.T, keys, dev, live string, more ...string) *project.Snapshot {
+	t.Helper()
+	dir := t.TempDir()
+	files := append([]string{"dev.yaml", dev, "live.yaml", live}, more...)
+	head := "environments: {dev: [dev.yaml, 'x.yaml?', 'x.env?'], live: {files: [live.yaml], live: true}}\n"
+	files = append(files, "keelson.yaml", head+keys)
+	for i := 0; i < len(files); i += 2 {
+		if files[i+1] == "-" {
+			continue
+		}
+		if err := os.WriteFile(filepath.Join(dir, files[i]), []byte(files[i+1]), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s, err := project.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+func codes(fs []Finding) string {
+	var out []string
+	for _, f := range fs {
+		out = append(out, f.Code)
+	}
+	return strings.Join(out, " ")
+}
+
+// Every code is raised by one of these, and nothing else is.
+func TestCodes(t *testing.T) {
+	seen := map[string]bool{}
+	for _, x := range []struct{ code, where, text, keys, dev, live, name, more string }{
+		{"unreadable", "live.yaml:2", "tabs", "", "", "a:\n\tb: 1", "", ""},
+		{"no-file", "live.yaml:0", "there is no file live.yaml", "", "", "-", "", ""},
+		{"empty", "live.yaml:1", "empty", "keys: {a: {required: true}}", "a: x", "a: ''", "", ""},
+		{"wrong-type", "live.yaml:2", "x: it is not a whole number", "keys: {a: int}", "a: 1", "\na: x", "", ""},
+		{"not-allowed", "dev.yaml:1", "one of b, c", "keys: {a: {values: [b, c]}}", "a: d", "a: b", "", ""},
+		{"out-of-range", "dev.yaml:1", "at most 5", "keys: {a: {type: int, max: 5}}", "a: 6", "a: 5", "", ""},
+		{"no-match", "dev.yaml:1", "match b+", "keys: {a: {pattern: b+}}", "a: c", "a: bb", "", ""},
+		{"duplicate-key", "dev.yaml:2", "twice", "keys: {a: int}", "a: 1\na: 2", "a: 1", "", ""},
+		{"yaml-trap", "dev.yaml:1", "YAML 1.1", "keys: {a: string}", "a: no", "a: 'no'", "", ""},
+		{"unresolved", "x.env:1", "a variable", "keys: {A: string}", "", "A: x", "x.env", "A=$B"},
+		{"deprecated", "dev.yaml:1", "use b", "keys: {a: {deprecated: use b, only: dev}}", "a: x", "", "", ""},
+		{"wrong-place", "live.yaml:1", "dev only", "keys: {a: {only: dev}}", "a: x", "a: y", "", ""},
+	} {
+		seen[x.code] = true
+		more := []string{}
+		if x.name != "" {
+			more = []string{x.name, x.more}
+		}
+		got := Run(load(t, x.keys, x.dev, x.live, more...))
+		got = slices.DeleteFunc(got, func(f Finding) bool { return f.Code == "gap" && x.code != "gap" })
+		if len(got) != 1 || got[0].Code != x.code {
+			t.Errorf("%s: %+v", x.code, got)
+			continue
+		}
+		if at := got[0].File + ":" + string(rune('0'+got[0].Line)); at != x.where || !strings.Contains(got[0].Text, x.text) || got[0].Level != level(x.code) {
+			t.Errorf("%s: at %s: %s", x.code, at, got[0].Text)
+		}
+	}
+	for _, c := range Codes {
+		if !seen[c.Code] || c.Title == "" || c.Why == "" || c.Fix == "" {
+			t.Errorf("%s is not tested or not explained", c.Code)
+		}
+	}
+}
+
+func TestSecretsStayHidden(t *testing.T) {
+	s := load(t, "keys: {token: {pattern: '[a-z]+', type: string}, pass_key: string, api_key: {type: int, max: 5}}", "token: HUSH-1\npassword: hush no\napi_key: 77123", "token: 0644\npassword: hush no\napi_key: hush")
+	for _, f := range Run(s) {
+		for _, w := range []string{"HUSH", "hush", "77123", "0644"} {
+			if strings.Contains(f.Text, w) {
+				t.Errorf("%s tells %q: %s", f.Code, w, f.Text)
+			}
+		}
+	}
+}
+
+func TestWorst(t *testing.T) {
+	if Worst(nil) != "" || Worst([]Finding{{Level: Info}, {Level: Warn}}) != Warn {
+		t.Error("worst")
+	}
+	s := load(t, "", "a: 1", "a: 1")
+	if fs := One(s.Schema, s.Envs[0]); len(fs) != 0 {
+		t.Errorf("%+v", fs)
+	}
+}
