@@ -27,6 +27,12 @@ func TestInit(t *testing.T) {
 
 func TestWrite(t *testing.T) {
 	try(t, demoDir(t), []use{
+		{"example DIR", 0, "# Fill the harbour with made-up ships\n# bool, only in dev, staging\nSEED_DATA="},
+		{"example DIR", 0, "left out"},
+		{"example -as yaml -env prod DIR", 0, "server:\n  # Where the service listens\n"},
+		{"example -as ini DIR", 1, "use env or yaml"},
+		{"example -env qa DIR", 1, "there is no environment"},
+		{"docs DIR", 0, "| `cache.size` | size, at most 2GiB | `64MiB` |"},
 		{"demo", 1, "-dir"},
 		{"demo -dir DIR", 1, "not empty"},
 	})
