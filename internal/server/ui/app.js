@@ -4,6 +4,10 @@ import { get, listen } from "./api.js";
 import { boardPage } from "./board.js";
 import { findingsPage } from "./findings.js";
 import { envPage } from "./env.js";
+import { schemaPage } from "./schema.js";
+import { tryPage } from "./try.js";
+import { rulesPage } from "./rules.js";
+import { aboutPage } from "./about.js";
 
 export const port = { state: { envs: [], levels: {} }, version: "" };
 
@@ -11,6 +15,10 @@ const pages = [
   ["board", "Board", boardPage],
   ["findings", "Findings", findingsPage],
   ["env", "Environments", envPage],
+  ["schema", "Schema", schemaPage],
+  ["try", "Try", tryPage],
+  ["rules", "Rules", rulesPage],
+  ["about", "About", aboutPage],
 ];
 
 const $ = (id) => document.getElementById(id);
