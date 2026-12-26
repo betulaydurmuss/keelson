@@ -1,6 +1,7 @@
 package tree
 
 import (
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -69,5 +70,21 @@ func TestOver(t *testing.T) {
 	}
 	if write(below) != "a=1 b.c=2 b.d=3 e=4" {
 		t.Error("the lower tree changed")
+	}
+}
+
+func TestEqual(t *testing.T) {
+	five := &Node{Kind: Int, Text: "5"}
+	loose := &Node{Kind: String, Text: "5", Loose: true}
+	if Equal(five, scalar("5")) || !Equal(five, loose) || !Equal(table("a", "1", "b", "2"), table("b", "2", "a", "1")) || Equal(table("a", "1"), table("b", "1")) {
+		t.Error("equal")
+	}
+}
+
+func TestPlain(t *testing.T) {
+	n := table("a", &Node{Kind: Int, Text: "5"}, "b", &Node{Kind: Bool, Text: "true"}, "c", &Node{}, "d", &Node{Kind: List, Items: []Entry{{Key: "0", Value: &Node{Kind: Float, Text: "1.5"}}}})
+	want := map[string]any{"a": int64(5), "b": true, "c": nil, "d": []any{1.5}}
+	if got := n.Plain(); !reflect.DeepEqual(got, want) {
+		t.Errorf("%#v", got)
 	}
 }

@@ -239,6 +239,51 @@ func over(below, above *Node, keys []string, replaced func(string, *Node, *Node)
 	return &out
 }
 
+// Equal tells whether two values are the same, wherever they were written.
+func Equal(a, b *Node) bool {
+	if a.Kind != b.Kind && !a.Loose && !b.Loose || a.Text != b.Text || len(a.Items) != len(b.Items) {
+		return false
+	}
+	for _, e := range a.Items {
+		o := b.Get(e.Key)
+		if o == nil || !Equal(e.Value, o) {
+			return false
+		}
+	}
+	return true
+}
+
+// Plain returns a tree as maps, slices and scalars of Go.
+func (n *Node) Plain() any {
+	switch n.Kind {
+	case Null:
+		return nil
+	case Bool:
+		return n.Text == "true"
+	case Int:
+		if i, err := strconv.ParseInt(n.Text, 10, 64); err == nil {
+			return i
+		}
+	case Float:
+		if f, err := strconv.ParseFloat(n.Text, 64); err == nil && f-f == 0 {
+			return f
+		}
+	case List:
+		out := make([]any, 0, len(n.Items))
+		for _, e := range n.Items {
+			out = append(out, e.Value.Plain())
+		}
+		return out
+	case Map:
+		out := map[string]any{}
+		for _, e := range n.Items {
+			out[e.Key] = e.Value.Plain()
+		}
+		return out
+	}
+	return n.Text
+}
+
 // Line returns the line an error of a reader is about, 0 if unknown.
 func Line(err error) int {
 	var e *Error
