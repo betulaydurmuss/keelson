@@ -120,3 +120,14 @@ func TestNotes(t *testing.T) {
 		t.Error("values")
 	}
 }
+
+func FuzzParse(f *testing.F) {
+	for _, s := range []string{"a: 1\nb:\n  - c: |\n      x\n", "{a: [b, 'c'], \"d\": &e f}", "a: >-\n  b\n\n   c", "- &a x\n- *a", "a: \"b\n  c\\\n d\""} {
+		f.Add(s)
+	}
+	f.Fuzz(func(t *testing.T, s string) {
+		if d, err := Parse(s); (d == nil) == (err == nil) {
+			t.Error("neither a file nor a mistake")
+		}
+	})
+}
