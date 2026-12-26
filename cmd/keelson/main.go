@@ -89,7 +89,7 @@ func (f *flags) read(args []string) error {
 		if f.NArg() == 0 {
 			return nil
 		}
-		f.args = append(f.args, f.FlagSet.Arg(0))
+		f.args = append(f.args, f.Arg(0))
 		args = f.Args()[1:]
 	}
 }
