@@ -2,11 +2,15 @@
 import { el, show } from "./dom.js";
 import { get, listen } from "./api.js";
 import { boardPage } from "./board.js";
+import { findingsPage } from "./findings.js";
+import { envPage } from "./env.js";
 
 export const port = { state: { envs: [], levels: {} }, version: "" };
 
 const pages = [
   ["board", "Board", boardPage],
+  ["findings", "Findings", findingsPage],
+  ["env", "Environments", envPage],
 ];
 
 const $ = (id) => document.getElementById(id);
