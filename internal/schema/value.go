@@ -1,6 +1,7 @@
 package schema
 
 import (
+	"fmt"
 	"math"
 	"net"
 	"net/mail"
@@ -10,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/betulaydurmuss/keelson/internal/tree"
 )
@@ -63,6 +65,9 @@ func (r *Rule) Check(n *tree.Node) []Problem {
 				break
 			}
 		}
+	}
+	if p := r.limits(n); p != "" {
+		out = append(out, Problem{OutOfRange, p})
 	}
 	if r.pattern != nil {
 		for _, v := range r.parts(n) {
@@ -225,4 +230,28 @@ func (r *Rule) measure(s string) (float64, bool) {
 	}
 	f, err := strconv.ParseFloat(s, 64)
 	return f, err == nil
+}
+
+// limits compares numbers by value, texts and lists by length.
+func (r *Rule) limits(n *tree.Node) string {
+	if r.Min == "" && r.Max == "" {
+		return ""
+	}
+	var have float64
+	unit := ""
+	switch r.Type {
+	case "int", "number", "port", "duration", "size":
+		have, _ = r.measure(n.Text)
+	case "list":
+		have, unit = float64(len(r.parts(n))), " values"
+	default:
+		have, unit = float64(utf8.RuneCountInString(n.Text)), " letters"
+	}
+	if lo, ok := r.measure(r.Min); ok && have < lo {
+		return fmt.Sprintf("it has to be at least %s%s", r.Min, unit)
+	}
+	if hi, ok := r.measure(r.Max); ok && have > hi {
+		return fmt.Sprintf("it has to be at most %s%s", r.Max, unit)
+	}
+	return ""
 }

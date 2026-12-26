@@ -98,6 +98,11 @@ func TestValues(t *testing.T) {
 		{"{type: any}", "[a, 1, [b]]", "[]", ""},
 		{"{values: [a, b]}", "[a, b]", "[c, A]", NotAllowed},
 		{"{type: list, values: [a, b]}", "[[a, b], []]", "[[a, c]]", NotAllowed},
+		{"{type: int, min: 1, max: 9}", "[1, 9]", "[0, 10]", OutOfRange},
+		{"{type: duration, min: 1s, max: 1m}", "[1s, 60s]", "[999ms, 61s]", OutOfRange},
+		{"{type: size, max: 1MiB}", "[1MB, 1048576]", "[1048577, 1G]", OutOfRange},
+		{"{min: 3}", "[abc, éèê]", "[ab]", OutOfRange},
+		{"{type: list, max: 1}", "[[a]]", "[[a, b]]", OutOfRange},
 		{"{pattern: '[a-z]+'}", "[abc]", "[abc1]", NoMatch},
 		{"{required: true}", "[a]", "['', ~]", Empty},
 	} {
