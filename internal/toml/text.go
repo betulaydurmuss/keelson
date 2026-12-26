@@ -50,6 +50,63 @@ func (p *parser) short() (string, error) {
 	}
 }
 
+// long reads a text in three quotes, which may go over lines.
+func (p *parser) long() (string, error) {
+	open := p.fail("the three quotes are never closed")
+	q := p.peek()
+	end := strings.Repeat(string(q), 3)
+	p.pos += 3
+	if p.peek() == '\n' {
+		p.next()
+	}
+	var b strings.Builder
+	for {
+		if p.pos == len(p.src) {
+			return "", open
+		}
+		if strings.HasPrefix(p.src[p.pos:], end) {
+			p.pos += 3
+			for range 2 { // up to two quotes may stand right before the end
+				if p.peek() == q {
+					b.WriteByte(q)
+					p.pos++
+				}
+			}
+			return b.String(), nil
+		}
+		c := p.next()
+		switch {
+		case c == '\\' && q == '"':
+			if p.wrapped() {
+				continue
+			}
+			if err := p.escape(&b); err != nil {
+				return "", err
+			}
+		case control(c) && c != '\n':
+			p.pos--
+			return "", p.fail("a control character stands in this text")
+		default:
+			b.WriteByte(c)
+		}
+	}
+}
+
+// wrapped skips a break after a backslash and the spaces that follow.
+func (p *parser) wrapped() bool {
+	end := p.pos
+	for end < len(p.src) && (p.src[end] == ' ' || p.src[end] == '\t') {
+		end++
+	}
+	if end == len(p.src) || p.src[end] != '\n' {
+		return false
+	}
+	for c := p.peek(); c == ' ' || c == '\t' || c == '\n'; c = p.peek() {
+		p.next()
+	}
+	return true
+}
+
 var escapes = map[byte]string{'b': "\b", 't': "\t", 'n': "\n", 'f': "\f", 'r': "\r", '"': `"`, '\\': `\`}
 
 func (p *parser) escape(b *strings.Builder) error {

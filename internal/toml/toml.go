@@ -268,7 +268,11 @@ func (p *parser) value() (*tree.Node, error) {
 	var err error
 	switch c := p.peek(); c {
 	case '"', '\'':
-		n.Text, err = p.short()
+		if p.at(1) == c && p.at(2) == c {
+			n.Text, err = p.long()
+		} else {
+			n.Text, err = p.short()
+		}
 		return n, err
 	case '[':
 		return p.list()

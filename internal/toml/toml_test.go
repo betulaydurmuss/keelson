@@ -68,6 +68,19 @@ func TestValues(t *testing.T) {
 	})
 }
 
+func TestTexts(t *testing.T) {
+	same(t, map[string]string{
+		`a = "x\t\"\u00e9\U0001F600"`:             `{"a":"x\t\"é😀"}`,
+		`a = 'C:\x'`:                              `{"a":"C:\\x"}`,
+		"a = \"\"\"\nx\n\"y\" \\\n   z\"\"\"\"\"": `{"a":"x\n\"y\" z\"\""}`,
+		"a = '''\nx\\\n'y''''":                    `{"a":"x\\\n'y'"}`,
+		"a = \"\"\nb = ''''''":                    `{"a":"","b":""}`,
+	})
+	refuses(t, map[string]string{
+		"a = \"x\ny\"": "never closed on this line", `a = "\q"`: "backslash", `a = "\u12"`: "4 hex", `a = "\uD800"`: "4 hex", "a = '''x": "three quotes", "a = \"\x01\"": "control", `"""a""" = 1`: "over lines", `a = "\`: "backslash",
+	})
+}
+
 func TestPlaces(t *testing.T) {
 	d, err := Parse("[a]\n  b = 1\nc = [\n  2]")
 	if err != nil {
