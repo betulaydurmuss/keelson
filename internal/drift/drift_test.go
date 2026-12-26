@@ -1,0 +1,46 @@
+package drift
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/betulaydurmuss/keelson/internal/check"
+	"github.com/betulaydurmuss/keelson/internal/project"
+)
+
+func build(t *testing.T, keys, a, b string) []Row {
+	t.Helper()
+	dir := t.TempDir()
+	for name, text := range map[string]string{"keelson.yaml": "environments: {a: a.yaml, b: b.yaml}\n" + keys, "a.yaml": a, "b.yaml": b} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s, err := project.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return Build(s, check.Run(s))
+}
+
+func write(rows []Row) string {
+	var out []string
+	for _, r := range rows {
+		s := r.Path + " " + r.State
+		for _, c := range r.Cells {
+			s += " " + c.State + ":" + c.Text
+		}
+		out = append(out, s)
+	}
+	return strings.Join(out, "\n")
+}
+
+func TestStates(t *testing.T) {
+	got := write(build(t, "keys: {c: {default: x}, e: {only: a}, f: string, a: string}", "z: 1\na: v\nb: {x: 1}\nc: y\nl: [1, 2]", "a: v\nb: {x: 2}\nl: [1, 2]\ne: 5"))
+	want := "c differs set:y default:x\ne gap unset: set:5\nf gap unset: unset:\na same set:v set:v\nz gap set:1 unset:\nb.x differs set:1 set:2\nl same set:[1, 2] set:[1, 2]"
+	if got != want {
+		t.Errorf("got\n%s\nwant\n%s", got, want)
+	}
+}
