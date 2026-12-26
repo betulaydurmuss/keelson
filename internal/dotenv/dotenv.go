@@ -95,7 +95,7 @@ func (r *reader) entry() error {
 	n := &tree.Node{Kind: tree.String, Line: r.line, Col: r.pos - r.from + 1, Loose: true}
 	switch q := r.peek(); q {
 	case '"', '\'', '`':
-		text, err := r.quoted(q)
+		text, err := r.quoted(q, key)
 		if err != nil {
 			return err
 		}
@@ -108,7 +108,7 @@ func (r *reader) entry() error {
 				break
 			}
 		}
-		n.Text = strings.TrimRight(text, " \t")
+		n.Text = r.expand(strings.TrimRight(text, " \t"), key, n)
 	}
 	e.Value = n
 	if !r.doc.Root.Set(e) {
@@ -117,8 +117,9 @@ func (r *reader) entry() error {
 	return nil
 }
 
-func (r *reader) quoted(q byte) (string, error) {
+func (r *reader) quoted(q byte, key string) (string, error) {
 	open := r.fail("the quote is never closed")
+	at := &tree.Node{Line: r.line, Col: r.pos - r.from + 1}
 	r.pos++
 	var b strings.Builder
 	for {
@@ -157,5 +158,28 @@ func (r *reader) quoted(q byte) (string, error) {
 	if q != '"' {
 		return b.String(), nil
 	}
-	return strings.ReplaceAll(b.String(), "\x00", "$"), nil
+	return strings.ReplaceAll(r.expand(b.String(), key, at), "\x00", "$"), nil
+}
+
+var variable = regexp.MustCompile(`\$(?:\{([A-Za-z_][A-Za-z0-9_]*)(?:(:?-)([^{}]*))?\}|([A-Za-z_][A-Za-z0-9_]*))`)
+
+// expand puts in variables that were set further up. Others stay as they
+// are written, with a note.
+func (r *reader) expand(s, key string, at *tree.Node) string {
+	return variable.ReplaceAllStringFunc(s, func(all string) string {
+		m := variable.FindStringSubmatch(all)
+		v := r.doc.Root.Get(m[1] + m[4])
+		switch {
+		case v != nil && (v.Text != "" || m[2] != ":-"):
+			return v.Text
+		case m[2] != "":
+			return m[3]
+		}
+		text := "it uses a variable that is not set above it"
+		if m[1] != "" { // without braces it may be a part of a password
+			text = "it uses ${" + m[1] + "}, which is not set above it"
+		}
+		r.doc.Notes = append(r.doc.Notes, tree.Note{Code: tree.Unresolved, Line: at.Line, Col: at.Col, Path: tree.Join(key), Text: text})
+		return all
+	})
 }

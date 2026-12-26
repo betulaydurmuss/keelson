@@ -32,6 +32,19 @@ func TestParse(t *testing.T) {
 	}
 }
 
+func TestVariables(t *testing.T) {
+	d := read(t, "A=1\nEMPTY=\nB=${A}-$A-${EMPTY:-x}-${EMPTY-y}-${NO:-z}\nC=\"\\$A ${NO}\"\nD='$A'\nE=pa$word")
+	want := map[string]string{"B": "1-1-x--z", "C": "$A ${NO}", "D": "$A", "E": "pa$word"}
+	for k, w := range want {
+		if got := d.Root.Get(k).Text; got != w {
+			t.Errorf("%s: %q, want %q", k, got, w)
+		}
+	}
+	if len(d.Notes) != 2 || d.Notes[0].Path != "C" || d.Notes[1].Line != 6 || d.Notes[1].Code != tree.Unresolved || strings.Contains(d.Notes[1].Text, "word") || !strings.Contains(d.Notes[0].Text, "${NO}") {
+		t.Errorf("%+v", d.Notes)
+	}
+}
+
 func TestDuplicates(t *testing.T) {
 	d := read(t, "A=1\nA=2")
 	if d.Root.Get("A").Text != "2" || len(d.Notes) != 1 || d.Notes[0].Line != 2 {
