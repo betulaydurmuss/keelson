@@ -46,6 +46,7 @@ func TestCodes(t *testing.T) {
 	for _, x := range []struct{ code, where, text, keys, dev, live, name, more string }{
 		{"unreadable", "live.yaml:2", "tabs", "", "", "a:\n\tb: 1", "", ""},
 		{"no-file", "live.yaml:0", "there is no file live.yaml", "", "", "-", "", ""},
+		{"missing", "live.yaml:0", "not set", "keys: {a: {required: true}}", "a: x", "", "", ""},
 		{"empty", "live.yaml:1", "empty", "keys: {a: {required: true}}", "a: x", "a: ''", "", ""},
 		{"wrong-type", "live.yaml:2", "x: it is not a whole number", "keys: {a: int}", "a: 1", "\na: x", "", ""},
 		{"not-allowed", "dev.yaml:1", "one of b, c", "keys: {a: {values: [b, c]}}", "a: d", "a: b", "", ""},
@@ -87,6 +88,13 @@ func TestSecretsStayHidden(t *testing.T) {
 				t.Errorf("%s tells %q: %s", f.Code, w, f.Text)
 			}
 		}
+	}
+}
+
+func TestStars(t *testing.T) {
+	s := load(t, "keys: {'services.*.port': {type: port, required: true}, 'services.*.name': string}", "services: {a: {port: 1, name: x}, b: {name: y}, c: {port: x}}", "")
+	if got := Run(s); codes(slices.DeleteFunc(got, func(f Finding) bool { return f.Code == "gap" })) != "wrong-type missing" {
+		t.Errorf("%+v", got)
 	}
 }
 

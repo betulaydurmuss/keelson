@@ -79,6 +79,7 @@ func (c *checker) env(e *project.Env) {
 	for _, u := range units {
 		c.unit(e, u)
 	}
+	c.missing(e)
 }
 
 // files reports what the readers said.
@@ -131,4 +132,23 @@ func clip(s string) string {
 		return string(rs[:57]) + "..."
 	}
 	return s
+}
+
+// missing looks for required settings that are not there.
+func (c *checker) missing(e *project.Env) {
+	for _, r := range c.sch.Rules {
+		if !r.Required || r.HasDefault || !r.In(e.Name) {
+			continue
+		}
+		for _, keys := range r.Places(e.Root) {
+			if schema.At(e.Root, keys) != nil {
+				continue
+			}
+			at := schema.At(e.Root, keys[:len(keys)-1])
+			if at == nil || at.File == "" {
+				at = &tree.Node{File: e.Files[len(e.Files)-1].Name}
+			}
+			c.add("missing", e.Name, tree.Join(keys...), at, "it is required, and not set")
+		}
+	}
 }

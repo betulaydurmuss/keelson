@@ -22,6 +22,7 @@ type Code struct {
 var Codes = []Code{
 	{"unreadable", Bad, "A file cannot be read", "Whatever reads it at the start will stop at the same place.", "Mend the line that is named."},
 	{"no-file", Bad, "A file is missing", "The environment is judged without it, so other findings may follow from this one.", "Add the file, or end its name in the schema with a question mark if it may be missing."},
+	{"missing", Bad, "A required setting is not set", "The program finds out at the start, or later at the first use.", "Set it, give it a default, or limit the rule with only."},
 	{"empty", Bad, "A required setting is empty", "An empty text passes many checks and fails at the first use.", "Give it a value."},
 	{"wrong-type", Bad, "The value has another type", "It is refused at the start or turned into something nobody meant.", "Write the value as the type asks, or change the type."},
 	{"not-allowed", Bad, "The value is none of those allowed", "Programs often fall back to a default without a word.", "Use one of the values, or add this one to the schema."},
