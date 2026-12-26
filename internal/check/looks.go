@@ -51,3 +51,84 @@ func loopback(s string) bool {
 	ip := net.ParseIP(host)
 	return strings.EqualFold(host, "localhost") || ip != nil && ip.IsLoopback()
 }
+
+// unknown reports a setting without a rule.
+func (c *checker) unknown(e *project.Env, u tree.Leaf) {
+	if c.sch.Extra == "allow" || len(c.sch.Rules) == 0 {
+		return
+	}
+	code := "unknown-key"
+	if c.sch.Extra == "refuse" {
+		code = "extra-key"
+	}
+	text := "the schema does not know it"
+	if near := c.near(e, u); near != "" {
+		text += "; is it " + near + "?"
+	}
+	c.add(code, e.Name, u.Path, u.Node, text)
+}
+
+// name is a rule about one path, ready to be compared with others.
+type name struct {
+	path  string
+	keys  []string
+	lower string
+	bare  string // without anything between the words
+}
+
+var joints = strings.NewReplacer("_", "", "-", "")
+
+func names(s *schema.Schema) []name {
+	var out []name
+	for _, r := range s.Rules {
+		if r.Literal() {
+			keys, _ := tree.Split(r.Path) // it was read before
+			low := strings.ToLower(r.Path)
+			out = append(out, name{r.Path, keys, low, joints.Replace(low)})
+		}
+	}
+	return out
+}
+
+// near finds the rule whose path is closest, and not set by the same file.
+func (c *checker) near(e *project.Env, u tree.Leaf) string {
+	low := strings.ToLower(u.Path)
+	bare, best, at := joints.Replace(low), "", 3
+	for _, n := range c.names {
+		d := 0
+		if n.bare != bare {
+			d = slips(low, n.lower)
+		}
+		if d >= at || d*3 >= len(low) {
+			continue
+		}
+		if there := schema.At(e.Root, n.keys); there == nil || there.File != u.File {
+			best, at = n.path, d
+		}
+	}
+	return best
+}
+
+// slips counts the letters to add, drop or change between two names.
+func slips(a, b string) int {
+	if len(a)-len(b) > 2 || len(b)-len(a) > 2 {
+		return 3
+	}
+	row := make([]int, len(b)+1)
+	for j := range row {
+		row[j] = j
+	}
+	for i := range len(a) {
+		diag := row[0]
+		row[0] = i + 1
+		for j := range len(b) {
+			change := diag
+			if a[i] != b[j] {
+				change++
+			}
+			diag = row[j+1]
+			row[j+1] = min(change, row[j]+1, row[j+1]+1)
+		}
+	}
+	return row[len(b)]
+}

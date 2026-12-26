@@ -53,11 +53,13 @@ func TestCodes(t *testing.T) {
 		{"out-of-range", "dev.yaml:1", "at most 5", "keys: {a: {type: int, max: 5}}", "a: 6", "a: 5", "", ""},
 		{"no-match", "dev.yaml:1", "match b+", "keys: {a: {pattern: b+}}", "a: c", "a: bb", "", ""},
 		{"duplicate-key", "dev.yaml:2", "twice", "keys: {a: int}", "a: 1\na: 2", "a: 1", "", ""},
+		{"extra-key", "dev.yaml:2", "does not know", "extra: refuse\nkeys: {a: int, c: {type: int, only: live}}", "a: 1\nbbbb: 2", "a: 1", "", ""},
 		{"placeholder", "dev.yaml:1", "example", "keys: {token: {required: true}}", "token: change-me", "token: abcdefghijklmnop", "", ""},
 		{"short-secret", "live.yaml:1", "12 letters", "keys: {token: {required: true}}", "token: abc", "token: abcd", "", ""},
 		{"loopback", "live.yaml:1", "machine itself", "keys: {u: url}", "u: 'http://localhost:80'", "u: 'http://127.0.0.1:80/x'", "", ""},
 		{"yaml-trap", "dev.yaml:1", "YAML 1.1", "keys: {a: string}", "a: no", "a: 'no'", "", ""},
 		{"unresolved", "x.env:1", "a variable", "keys: {A: string}", "", "A: x", "x.env", "A=$B"},
+		{"unknown-key", "dev.yaml:2", "is it LOG_LEVEL?", "keys: {a: int, LOG_LEVEL: {only: live}}", "a: 1\nLOGLEVEL: x", "a: 1\nLOG_LEVEL: x", "", ""},
 		{"deprecated", "dev.yaml:1", "use b", "keys: {a: {deprecated: use b, only: dev}}", "a: x", "", "", ""},
 		{"wrong-place", "live.yaml:1", "dev only", "keys: {a: {only: dev}}", "a: x", "a: y", "", ""},
 		{"stray-space", "dev.yaml:1", "space", "keys: {a: string}", "a: 'x '", "a: x", "", ""},
@@ -100,6 +102,17 @@ func TestStars(t *testing.T) {
 	s := load(t, "keys: {'services.*.port': {type: port, required: true}, 'services.*.name': string}", "services: {a: {port: 1, name: x}, b: {name: y}, c: {port: x}}", "")
 	if got := Run(s); codes(slices.DeleteFunc(got, func(f Finding) bool { return f.Code == "gap" })) != "wrong-type missing" {
 		t.Errorf("%+v", got)
+	}
+}
+
+func TestNear(t *testing.T) {
+	for _, x := range []struct {
+		a, b string
+		want int
+	}{{"port", "prt", 1}, {"host", "hots", 2}, {"a", "abcd", 3}, {"same", "same", 0}} {
+		if got := slips(x.a, x.b); got != x.want {
+			t.Errorf("%s %s: %d", x.a, x.b, got)
+		}
 	}
 }
 

@@ -23,8 +23,9 @@ type Finding struct {
 }
 
 type checker struct {
-	sch *schema.Schema
-	out []Finding
+	sch   *schema.Schema
+	names []name
+	out   []Finding
 }
 
 func (c *checker) add(code, env, path string, at *tree.Node, text string) {
@@ -37,7 +38,7 @@ func (c *checker) add(code, env, path string, at *tree.Node, text string) {
 
 // Run checks a project.
 func Run(s *project.Snapshot) []Finding {
-	c := &checker{sch: s.Schema}
+	c := &checker{sch: s.Schema, names: names(s.Schema)}
 	for _, e := range s.Envs {
 		c.env(e)
 	}
@@ -46,7 +47,7 @@ func Run(s *project.Snapshot) []Finding {
 
 // One checks a single environment.
 func One(s *schema.Schema, e *project.Env) []Finding {
-	c := &checker{sch: s}
+	c := &checker{sch: s, names: names(s)}
 	c.env(e)
 	return c.sorted()
 }
@@ -107,7 +108,9 @@ func (c *checker) files(e *project.Env) {
 // unit checks one setting.
 func (c *checker) unit(e *project.Env, u tree.Leaf) {
 	r := c.sch.Rule(u.Keys)
-	if r != nil {
+	if r == nil {
+		c.unknown(e, u)
+	} else {
 		c.value(e, u, r)
 	}
 	for _, l := range append(u.Leaves(), u) {
