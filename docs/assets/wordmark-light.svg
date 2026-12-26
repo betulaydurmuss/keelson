@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="430" height="96" viewBox="0 0 430 96">
+  <path d="M14 8v80" stroke="#12305b" stroke-width="3"/>
+  <path d="M14 14h36v20H14zM14 40h36v20H14z" fill="#ffffff" stroke="#12305b" stroke-width="2"/>
+  <path d="M32 40h18v20H32z" fill="#12305b"/>
+  <path d="M14 66h36v20H14z" fill="#f2c230"/>
+  <path d="M50 66v20H14z" fill="#c8282d"/>
+  <text x="78" y="55" font-family="Bahnschrift, 'DIN Alternate', 'Roboto Condensed', 'Arial Narrow', sans-serif" font-size="46" font-weight="700" fill="#12305b">keelson</text>
+  <text x="80" y="80" font-family="Bahnschrift, 'DIN Alternate', 'Roboto Condensed', 'Arial Narrow', sans-serif" font-size="16" fill="#5b6675">one schema for the settings of every environment</text>
+</svg>
