@@ -57,6 +57,7 @@ func TestCodes(t *testing.T) {
 		{"unresolved", "x.env:1", "a variable", "keys: {A: string}", "", "A: x", "x.env", "A=$B"},
 		{"deprecated", "dev.yaml:1", "use b", "keys: {a: {deprecated: use b, only: dev}}", "a: x", "", "", ""},
 		{"wrong-place", "live.yaml:1", "dev only", "keys: {a: {only: dev}}", "a: x", "a: y", "", ""},
+		{"repeated", "x.yaml:1", "in dev.yaml", "keys: {a: string}", "a: x", "a: y", "x.yaml", "a: x"},
 	} {
 		seen[x.code] = true
 		more := []string{}

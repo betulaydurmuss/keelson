@@ -33,6 +33,7 @@ var Codes = []Code{
 	{"unresolved", Warn, "A variable that is not set above", "It is left as it is written or becomes empty.", "Set the variable first, or put the value in single quotes if the $ is part of it."},
 	{"deprecated", Warn, "A setting that is on its way out", "The schema says what to use instead.", "Move to the new setting."},
 	{"wrong-place", Warn, "A setting where it does not belong", "The schema limits it to other environments.", "Remove it here, or add the environment to only."},
+	{"repeated", Info, "A file sets the value again that it had", "The line does nothing now, but will hide a later change below it.", "Remove the upper one."},
 }
 
 func level(code string) string {

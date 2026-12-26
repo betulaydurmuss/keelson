@@ -80,6 +80,7 @@ func (c *checker) env(e *project.Env) {
 		c.unit(e, u)
 	}
 	c.missing(e)
+	c.repeated(e)
 }
 
 // files reports what the readers said.
@@ -149,6 +150,15 @@ func (c *checker) missing(e *project.Env) {
 				at = &tree.Node{File: e.Files[len(e.Files)-1].Name}
 			}
 			c.add("missing", e.Name, tree.Join(keys...), at, "it is required, and not set")
+		}
+	}
+}
+
+// repeated finds values that hide the same value.
+func (c *checker) repeated(e *project.Env) {
+	for _, o := range e.Overs {
+		if tree.Equal(o.Below, o.Above) {
+			c.add("repeated", e.Name, o.Path, o.Above, "it has the same value in "+o.Below.File)
 		}
 	}
 }
