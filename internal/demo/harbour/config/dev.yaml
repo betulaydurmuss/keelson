@@ -1,0 +1,8 @@
+server:
+  public_url: http://localhost:8080
+log:
+  level: debug
+docks:
+  toy:
+    length: 12
+fog_horn: on

@@ -1,0 +1,18 @@
+[server]
+port = 80_80
+public_url = "https://harbour.example"
+time_out = "10s"
+
+[log]
+level = "warning"
+
+[berths]
+max_ships = 60
+signals = ["day", "night", "fog", "storm"]
+
+[cache]
+size = "1GiB"
+
+[docks.north]
+depth = 9.5
+length = 260

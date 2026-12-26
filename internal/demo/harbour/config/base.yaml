@@ -1,0 +1,16 @@
+server:
+  port: 8080
+  timeout: 30s
+log:
+  level: info
+  format: json
+berths:
+  max_ships: 24
+  signals: [day, night, fog]
+docks:
+  north: {depth: 9.5, length: 220}
+  south: {depth: 6, length: 140}
+tides:
+  region: eu-north
+mail:
+  from: harbour@example.com

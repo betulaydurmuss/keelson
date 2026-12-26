@@ -1,0 +1,13 @@
+[server]
+public_url = "https://staging.harbour.example"
+timeout = "45s"
+
+[log]
+level = "debug"
+format = "text"
+
+[berths]
+max_ships = 24
+
+[cache]
+size = "128MiB"

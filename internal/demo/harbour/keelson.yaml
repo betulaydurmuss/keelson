@@ -1,0 +1,26 @@
+# What the harbour service can be told, and by which files.
+environments:
+  dev: [config/base.yaml, config/dev.yaml, dev.env]
+  staging: [config/base.yaml, config/staging.toml, staging.env]
+  prod:
+    files: [config/base.yaml, config/prod.toml, prod.env]
+    live: true
+
+keys:
+  server.port: {type: port, default: 8080, description: Where the service listens}
+  server.public_url: {type: url, required: true, differ: true, description: Address that ships are told}
+  server.timeout: {type: duration, default: 30s, min: 1s, max: 2m, description: How long a request may take}
+  log.level: {values: [debug, info, warn, error], default: info, description: How much is written to the log}
+  log.format: {values: [text, json], same: true, description: Shape of the log lines}
+  berths.max_ships: {type: int, min: 1, max: 40, required: true, description: Ships that may lie here at once}
+  berths.signals: {type: list, values: [day, night, fog, storm], description: Signals the tower can show}
+  "docks.*.depth": {type: number, min: 2, required: true, description: Metres of water at low tide}
+  "docks.*.length": {type: int, min: 10, description: Metres of quay}
+  cache.size: {type: size, max: 2GiB, default: 64MiB, description: Memory for tide tables}
+  tides.region: {required: true, pattern: "[a-z]{2}-[a-z]+", same: true, description: Tide table to use}
+  mail.from: {type: email, description: Sender of notices to captains}
+  DATABASE_URL: {type: url, required: true, differ: true, description: Where ships and berths are kept}
+  PILOT_API_KEY: {required: true, min: 16, description: Key for the pilot service}
+  SESSION_SECRET: {required: true, min: 16, description: Signs the sessions of the harbour office}
+  SEED_DATA: {type: bool, only: [dev, staging], description: Fill the harbour with made-up ships}
+  RADIO_CHANNEL: {type: int, deprecated: use berths.signals}
