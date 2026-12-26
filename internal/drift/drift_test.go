@@ -30,7 +30,7 @@ func write(rows []Row) string {
 	for _, r := range rows {
 		s := r.Path + " " + r.State
 		for _, c := range r.Cells {
-			s += " " + c.State + ":" + c.Text
+			s += " " + c.State + ":" + c.Text + c.Mark
 		}
 		out = append(out, s)
 	}
@@ -42,5 +42,16 @@ func TestStates(t *testing.T) {
 	want := "c differs set:y default:x\ne gap unset: set:5\nf gap unset: unset:\na same set:v set:v\nz gap set:1 unset:\nb.x differs set:1 set:2\nl same set:[1, 2] set:[1, 2]"
 	if got != want {
 		t.Errorf("got\n%s\nwant\n%s", got, want)
+	}
+}
+
+func TestMarks(t *testing.T) {
+	got := write(build(t, "keys: {url: url}", "token: one\nurl: 'http://u:a@h/'\nsecret: x", "token: two\nurl: 'http://u:b@h/'\nsecret: x"))
+	want := "url differs set:http://u:(hidden)@h/A set:http://u:(hidden)@h/B\ntoken differs set:(hidden)A set:(hidden)B\nsecret same set:(hidden)A set:(hidden)A"
+	if got != want {
+		t.Errorf("got\n%s\nwant\n%s", got, want)
+	}
+	if letters(0)+letters(25)+letters(26)+letters(53) != "AZAABB" {
+		t.Error("letters")
 	}
 }

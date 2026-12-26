@@ -30,9 +30,15 @@ type Cell struct {
 	Env   string `json:"env"`
 	State string `json:"state"`
 	Text  string `json:"text,omitempty"` // without secrets
-	Kind  string `json:"kind,omitempty"`
-	File  string `json:"file,omitempty"`
-	Line  int    `json:"line,omitempty"`
+	// Group counts the different values of a row: cells with the same one
+	// have the same value. 0 stands for no value.
+	Group int `json:"group,omitempty"`
+	// Mark is a letter for each different value of a row whose values are
+	// hidden, so that equal ones can be told.
+	Mark string `json:"mark,omitempty"`
+	Kind string `json:"kind,omitempty"`
+	File string `json:"file,omitempty"`
+	Line int    `json:"line,omitempty"`
 	// Level is the worst finding about it.
 	Level string `json:"level,omitempty"`
 
@@ -66,6 +72,7 @@ func Build(s *project.Snapshot, found []check.Finding) []Row {
 	out := make([]Row, 0, len(rows))
 	for _, r := range rows {
 		r.judge()
+		r.groups()
 		out = append(out, *r)
 	}
 	return out
@@ -136,4 +143,32 @@ func (r *Row) judge() {
 			r.State = Differs
 		}
 	}
+}
+
+// groups numbers the different values, and gives letters to those that are
+// not shown.
+func (r *Row) groups() {
+	hidden := slices.ContainsFunc(r.Cells, func(c Cell) bool { return c.node != nil && c.Text != schema.Compact(c.node) })
+	var seen []*tree.Node
+	for i := range r.Cells {
+		c := &r.Cells[i]
+		if c.node == nil {
+			continue
+		}
+		at := slices.IndexFunc(seen, func(n *tree.Node) bool { return tree.Equal(n, c.node) })
+		if at < 0 {
+			at = len(seen)
+			seen = append(seen, c.node)
+		}
+		if c.Group = at + 1; hidden {
+			c.Mark = letters(at)
+		}
+	}
+}
+
+func letters(n int) string {
+	if n >= 26 {
+		return letters(n/26-1) + letters(n%26)
+	}
+	return string(rune('A' + n))
 }
