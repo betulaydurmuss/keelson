@@ -5,11 +5,14 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/betulaydurmuss/keelson/internal/project"
 	"github.com/betulaydurmuss/keelson/internal/schema"
+	"github.com/betulaydurmuss/keelson/internal/tree"
 )
 
 // known are names of environments, in the order they come in a schema.
@@ -70,4 +73,95 @@ func Named(args []string) ([]schema.Env, error) {
 		out = append(out, schema.Env{Name: name, Files: strings.Split(files, ","), Live: slices.Contains(isLive, name)})
 	}
 	return out, nil
+}
+
+var (
+	unitSuffix = regexp.MustCompile(`^[0-9.]+[KMGT]i?B$`)
+	hostKey    = regexp.MustCompile(`(?i)(?:^|[_.-])host(?:name)?$`)
+	portKey    = regexp.MustCompile(`(?i)(?:^|[_.-])port$`)
+	plainName  = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_.-]*$`)
+)
+
+// Type guesses the type of a setting from its name and all its values.
+func Type(path string, values []*tree.Node) string {
+	fits := func(t string) bool {
+		r := &schema.Rule{Type: t}
+		return !slices.ContainsFunc(values, func(n *tree.Node) bool { return len(r.Check(n)) > 0 })
+	}
+	some := slices.ContainsFunc(values, func(n *tree.Node) bool { return n.Text != "" || n.Kind == tree.List || n.Kind == tree.Map })
+	switch {
+	case !some:
+		return "string"
+	case portKey.MatchString(path) && fits("port"):
+		return "port"
+	case hostKey.MatchString(path) && fits("host"):
+		return "host"
+	}
+	for _, t := range []string{"int", "number", "bool", "duration", "url", "email"} {
+		if fits(t) {
+			return t
+		}
+	}
+	if !slices.ContainsFunc(values, func(n *tree.Node) bool { return !unitSuffix.MatchString(n.Text) }) {
+		return "size"
+	}
+	for _, t := range []string{"string", "time", "map"} {
+		if fits(t) {
+			return t
+		}
+	}
+	if !slices.ContainsFunc(values, func(n *tree.Node) bool { return n.Kind != tree.List }) {
+		return "list"
+	}
+	return "any"
+}
+
+// Schema writes a schema for a project whose schema has no rules yet.
+func Schema(s *project.Snapshot) string {
+	var b strings.Builder
+	b.WriteString("environments:\n")
+	for _, e := range s.Schema.Envs {
+		b.WriteString("  " + e.Name + ":\n    files: [")
+		for i, f := range e.Files {
+			if i > 0 {
+				b.WriteString(", ")
+			}
+			b.WriteString(quote(f))
+		}
+		b.WriteString("]\n")
+		if e.Live {
+			b.WriteString("    live: true\n")
+		}
+	}
+	b.WriteString("\nkeys:\n")
+	values, order := map[string][]*tree.Node{}, []tree.Leaf{}
+	for _, e := range s.Envs {
+		for _, u := range s.Schema.Units(e.Root) {
+			if values[u.Path] == nil {
+				order = append(order, u)
+			}
+			values[u.Path] = append(values[u.Path], u.Node)
+		}
+	}
+	for _, u := range order {
+		b.WriteString("  " + quote(u.Path) + ": {type: " + Type(u.Path, values[u.Path]))
+		if len(values[u.Path]) == len(s.Envs) {
+			b.WriteString(", required: true")
+		}
+		if schema.Secretive(u.Keys) {
+			b.WriteString(", secret: true")
+		}
+		b.WriteString("}\n")
+	}
+	if len(order) == 0 {
+		return strings.TrimSuffix(b.String(), "\n") + " {}\n"
+	}
+	return b.String()
+}
+
+func quote(s string) string {
+	if plainName.MatchString(s) && !slices.Contains([]string{"true", "false", "null", "yes", "no", "on", "off"}, strings.ToLower(s)) {
+		return s
+	}
+	return strconv.Quote(s)
 }
