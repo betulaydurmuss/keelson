@@ -2,8 +2,10 @@ package toml
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
+	"time"
 )
 
 func same(t *testing.T, cases map[string]string) {
@@ -101,4 +103,20 @@ func FuzzParse(f *testing.F) {
 			t.Error("neither a file nor a mistake")
 		}
 	})
+}
+
+// The time to read a file must grow with its size, not with the square.
+func TestLarge(t *testing.T) {
+	var b strings.Builder
+	for i := range 200000 {
+		fmt.Fprintf(&b, "k%d = 1\n", i)
+	}
+	start := time.Now()
+	d, err := Parse(b.String())
+	if err != nil || len(d.Root.Items) != 200000 {
+		t.Fatal(err)
+	}
+	if took := time.Since(start); took > 30*time.Second {
+		t.Error("it took", took)
+	}
 }

@@ -43,6 +43,10 @@ type Node struct {
 	// Loose values come from a format without types, so that "8080" may
 	// be a number.
 	Loose bool
+
+	// places finds keys in large maps. Only Set changes it, so that trees
+	// can be read by several at once.
+	places map[string]int
 }
 
 // Entry is a value under its key. In lists the key is the position.
@@ -72,6 +76,12 @@ func (n *Node) find(key string) int {
 		}
 		return -1
 	}
+	if n.places != nil && len(n.places) == len(n.Items) {
+		if i, ok := n.places[key]; ok {
+			return i
+		}
+		return -1
+	}
 	for i := range n.Items {
 		if n.Items[i].Key == key {
 			return i
@@ -80,11 +90,22 @@ func (n *Node) find(key string) int {
 	return -1
 }
 
+const small = 16 // entries that are searched one by one
+
 // Set puts a value under a key and tells whether the key is new.
 func (n *Node) Set(e Entry) bool {
+	if len(n.Items) > small && len(n.places) != len(n.Items) {
+		n.places = make(map[string]int, 2*len(n.Items))
+		for i := range n.Items {
+			n.places[n.Items[i].Key] = i
+		}
+	}
 	if i := n.find(e.Key); i >= 0 {
 		n.Items[i] = e
 		return false
+	}
+	if n.places != nil {
+		n.places[e.Key] = len(n.Items)
 	}
 	n.Items = append(n.Items, e)
 	return true
@@ -231,7 +252,7 @@ func over(below, above *Node, keys []string, replaced func(string, *Node, *Node)
 		return above
 	}
 	out := *below
-	out.Items = append([]Entry(nil), below.Items...)
+	out.Items, out.places = append([]Entry(nil), below.Items...), nil
 	for _, e := range above.Items {
 		e.Value = over(below.Get(e.Key), e.Value, append(keys, e.Key), replaced)
 		out.Set(e)
