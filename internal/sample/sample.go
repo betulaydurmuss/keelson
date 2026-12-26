@@ -3,10 +3,14 @@
 package sample
 
 import (
+	"encoding/json"
+	"errors"
+	"fmt"
 	"regexp"
 	"strings"
 
 	"github.com/betulaydurmuss/keelson/internal/schema"
+	"github.com/betulaydurmuss/keelson/internal/tree"
 )
 
 var envKey = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
@@ -90,4 +94,91 @@ func Env(s *schema.Schema, env string) (string, int) {
 		b.WriteString(r.Path + "=" + v + "\n")
 	}
 	return b.String(), left
+}
+
+// YAML writes an example of a YAML file with the settings nested.
+func YAML(s *schema.Schema, env string) (string, error) {
+	root := &branch{}
+	for _, r := range used(s, env) {
+		keys, err := tree.Split(r.Path)
+		if err != nil {
+			return "", err
+		}
+		if !root.put(keys, r) {
+			return "", fmt.Errorf("%s is a value and a map in the schema", r.Path)
+		}
+	}
+	var b strings.Builder
+	root.write(&b, "")
+	if b.Len() == 0 {
+		return "", errors.New("the schema has no settings to write")
+	}
+	return b.String(), nil
+}
+
+type branch struct {
+	key  string
+	rule *schema.Rule
+	subs []*branch
+}
+
+func (n *branch) put(keys []string, r *schema.Rule) bool {
+	for _, k := range keys {
+		if n.rule != nil {
+			return false
+		}
+		var next *branch
+		for _, s := range n.subs {
+			if s.key == k {
+				next = s
+			}
+		}
+		if next == nil {
+			next = &branch{key: k}
+			n.subs = append(n.subs, next)
+		}
+		n = next
+	}
+	n.rule = r
+	return len(n.subs) == 0
+}
+
+func (n *branch) write(b *strings.Builder, indent string) {
+	for _, s := range n.subs {
+		key := s.key
+		if !envKey.MatchString(key) || traps[strings.ToLower(key)] {
+			key = quote(key)
+		}
+		if s.rule == nil {
+			b.WriteString(indent + key + ":\n")
+			s.write(b, indent+"  ")
+			continue
+		}
+		comment(b, indent, s.rule)
+		b.WriteString(indent + strings.TrimRight(key+": "+scalar(s.rule), " ") + "\n")
+	}
+}
+
+var traps = map[string]bool{"true": true, "false": true, "null": true, "yes": true, "no": true, "on": true, "off": true}
+
+func quote(s string) string {
+	b, _ := json.Marshal(s) // a string can always be written
+	return string(b)
+}
+
+func scalar(r *schema.Rule) string {
+	v, ok := value(r)
+	switch r.Type {
+	case "int", "number", "bool", "port":
+		return v
+	case "list", "map", "any":
+		if ok {
+			return v
+		}
+		return map[string]string{"list": "[]", "map": "{}"}[r.Type]
+	}
+	if !ok {
+		return ""
+	}
+	return quote(v)
 }

@@ -45,3 +45,17 @@ func TestEnv(t *testing.T) {
 		t.Error("a setting of another environment")
 	}
 }
+
+func TestYAML(t *testing.T) {
+	got, err := YAML(read(t, keys), "dev")
+	want := "# where it listens\n# port\nPORT: 8080\n# string, secret\nAPI_TOKEN:\nlog:\n  # string, one of debug, info\n  level: \"debug\"\n  # list\n  \"no\": []\n"
+	if err != nil || got != want {
+		t.Errorf("%v\n%s", err, got)
+	}
+	if _, err := YAML(read(t, "  a: int\n  a.b: int\n"), ""); err == nil {
+		t.Error("a is a value and a map")
+	}
+	if _, err := YAML(read(t, "  'a.*': int\n"), ""); err == nil {
+		t.Error("nothing to write")
+	}
+}
