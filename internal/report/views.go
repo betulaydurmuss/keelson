@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/betulaydurmuss/keelson/internal/check"
+	"github.com/betulaydurmuss/keelson/internal/drift"
 )
 
 func place(file string, line int) string {
@@ -41,6 +42,47 @@ func Findings(w io.Writer, format string, fs []check.Finding) error {
 	}
 	table(&b, format, []string{"level", "env", "place", "setting", "what", "code"}, rows)
 	return finish(w, &b)
+}
+
+// Drift writes environments side by side.
+func Drift(w io.Writer, format string, envs []string, rows []drift.Row) error {
+	if format == JSON {
+		return writeJSON(w, rows)
+	}
+	var b strings.Builder
+	var out [][]string
+	for _, r := range rows {
+		line := []string{r.Path, r.State}
+		for _, c := range r.Cells {
+			line = append(line, cellText(c))
+		}
+		out = append(out, line)
+	}
+	table(&b, format, append([]string{"setting", "state"}, envs...), out)
+	return finish(w, &b)
+}
+
+func cellText(c drift.Cell) string {
+	text := short(c.Text)
+	switch {
+	case c.State == drift.Unset:
+		return "-"
+	case c.State == drift.Outside:
+		return ""
+	case c.Mark != "":
+		text += " " + c.Mark
+	}
+	if c.State == drift.Default {
+		text += " (default)"
+	}
+	return text
+}
+
+func short(s string) string {
+	if rs := []rune(s); len(rs) > 40 {
+		return string(rs[:37]) + "..."
+	}
+	return s
 }
 
 // Codes lists what is looked for.

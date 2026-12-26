@@ -7,6 +7,7 @@ import (
 
 	"github.com/betulaydurmuss/keelson/internal/check"
 	"github.com/betulaydurmuss/keelson/internal/demo"
+	"github.com/betulaydurmuss/keelson/internal/drift"
 	"github.com/betulaydurmuss/keelson/internal/project"
 )
 
@@ -58,4 +59,15 @@ func TestFindings(t *testing.T) {
 		"none":     {func(w *strings.Builder, f string) error { return Findings(w, f, nil) }, []string{"0 findings: 0 bad, 0 warnings, 0 notes"}},
 		"codes":    {func(w *strings.Builder, f string) error { return Codes(w, f) }, []string{"yaml-trap", "Put it in quotes"}},
 	})
+}
+
+func TestDriftAndValues(t *testing.T) {
+	s := harbour(t)
+	rows := drift.Build(s, nil)
+	try(t, map[string]view{
+		"drift": {func(w *strings.Builder, f string) error { return Drift(w, f, []string{"dev", "staging", "prod"}, rows) }, []string{"(hidden) B", "64MiB (default)", "128MiB"}},
+	})
+	if got := short(strings.Repeat("é", 50)); len([]rune(got)) != 40 {
+		t.Error(got)
+	}
 }
