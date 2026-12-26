@@ -91,3 +91,14 @@ func TestPlaces(t *testing.T) {
 		t.Errorf("%+v %+v", b, two)
 	}
 }
+
+func FuzzParse(f *testing.F) {
+	for _, s := range []string{"a = 1\n[b]\nc.d = ['x', \"\"\"y\"\"\"]", "[[a]]\nb = {c = 2026-01-01}"} {
+		f.Add(s)
+	}
+	f.Fuzz(func(t *testing.T, s string) {
+		if d, err := Parse(s); (d == nil) == (err == nil) {
+			t.Error("neither a file nor a mistake")
+		}
+	})
+}
