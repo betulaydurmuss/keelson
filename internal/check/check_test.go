@@ -52,8 +52,11 @@ func TestCodes(t *testing.T) {
 		{"not-allowed", "dev.yaml:1", "one of b, c", "keys: {a: {values: [b, c]}}", "a: d", "a: b", "", ""},
 		{"out-of-range", "dev.yaml:1", "at most 5", "keys: {a: {type: int, max: 5}}", "a: 6", "a: 5", "", ""},
 		{"no-match", "dev.yaml:1", "match b+", "keys: {a: {pattern: b+}}", "a: c", "a: bb", "", ""},
+		{"not-same", "live.yaml:1", "live has another value than dev", "keys: {a: {same: true}}", "a: b", "a: c", "", ""},
+		{"not-different", "live.yaml:1", "the same value as dev", "keys: {a: {differ: true}}", "a: b", "a: b", "", ""},
 		{"duplicate-key", "dev.yaml:2", "twice", "keys: {a: int}", "a: 1\na: 2", "a: 1", "", ""},
 		{"extra-key", "dev.yaml:2", "does not know", "extra: refuse\nkeys: {a: int, c: {type: int, only: live}}", "a: 1\nbbbb: 2", "a: 1", "", ""},
+		{"shared-secret", "live.yaml:1", "the same secret", "keys: {token: {required: true}}", "token: abcdefghijklmnop", "token: abcdefghijklmnop", "", ""},
 		{"placeholder", "dev.yaml:1", "example", "keys: {token: {required: true}}", "token: change-me", "token: abcdefghijklmnop", "", ""},
 		{"short-secret", "live.yaml:1", "12 letters", "keys: {token: {required: true}}", "token: abc", "token: abcd", "", ""},
 		{"loopback", "live.yaml:1", "machine itself", "keys: {u: url}", "u: 'http://localhost:80'", "u: 'http://127.0.0.1:80/x'", "", ""},
@@ -64,6 +67,7 @@ func TestCodes(t *testing.T) {
 		{"wrong-place", "live.yaml:1", "dev only", "keys: {a: {only: dev}}", "a: x", "a: y", "", ""},
 		{"stray-space", "dev.yaml:1", "space", "keys: {a: string}", "a: 'x '", "a: x", "", ""},
 		{"repeated", "x.yaml:1", "in dev.yaml", "keys: {a: string}", "a: x", "a: y", "x.yaml", "a: x"},
+		{"gap", "dev.yaml:1", "not set in live", "", "a: x", "", "", ""},
 	} {
 		seen[x.code] = true
 		more := []string{}

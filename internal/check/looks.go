@@ -4,6 +4,7 @@ import (
 	"net"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/betulaydurmuss/keelson/internal/project"
@@ -131,4 +132,55 @@ func slips(a, b string) int {
 		}
 	}
 	return row[len(b)]
+}
+
+// open tells whether nothing says where a setting belongs. Those the
+// schema does not know are reported as such.
+func (c *checker) open(r *schema.Rule) bool {
+	if r == nil {
+		return c.sch.Extra == "allow" || len(c.sch.Rules) == 0
+	}
+	return !r.Required && !r.HasDefault && len(r.Only) == 0 && r.Deprecated == ""
+}
+
+// across compares the environments with each other.
+func (c *checker) across(envs []*project.Env) {
+	type held struct {
+		env *project.Env
+		u   tree.Leaf
+	}
+	by, order := map[string][]held{}, []string{}
+	for _, e := range envs {
+		for _, u := range c.sch.Units(e.Root) {
+			if by[u.Path] == nil {
+				order = append(order, u.Path)
+			}
+			by[u.Path] = append(by[u.Path], held{e, u})
+		}
+	}
+	for _, path := range order {
+		hs := by[path]
+		r := c.sch.Rule(hs[0].u.Keys)
+		for i, h := range hs[1:] {
+			same := slices.IndexFunc(hs[:i+1], func(o held) bool { return tree.Equal(o.u.Node, h.u.Node) })
+			switch {
+			case r != nil && r.Same && !tree.Equal(hs[0].u.Node, h.u.Node):
+				c.add("not-same", "", path, h.u.Node, h.env.Name+" has another value than "+hs[0].env.Name)
+			case same < 0 || h.u.Text == "" && len(h.u.Items) == 0:
+			case r != nil && r.Differ:
+				c.add("not-different", "", path, h.u.Node, h.env.Name+" has the same value as "+hs[same].env.Name)
+			case c.sch.Secret(h.u.Keys) && (h.env.Live || hs[same].env.Live) && !strings.Contains(h.u.Text, "$") && (r == nil || !r.Same):
+				c.add("shared-secret", "", path, h.u.Node, h.env.Name+" and "+hs[same].env.Name+" use the same secret")
+			}
+		}
+		if len(hs) < len(envs) && c.open(r) {
+			var without []string
+			for _, e := range envs {
+				if !slices.ContainsFunc(hs, func(h held) bool { return h.env == e }) {
+					without = append(without, e.Name)
+				}
+			}
+			c.add("gap", "", path, hs[0].u.Node, "it is not set in "+strings.Join(without, ", "))
+		}
+	}
 }

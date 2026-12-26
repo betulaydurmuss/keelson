@@ -42,6 +42,7 @@ func Run(s *project.Snapshot) []Finding {
 	for _, e := range s.Envs {
 		c.env(e)
 	}
+	c.across(s.Envs)
 	return c.sorted()
 }
 
