@@ -8,6 +8,8 @@ import (
 
 	"github.com/betulaydurmuss/keelson/internal/check"
 	"github.com/betulaydurmuss/keelson/internal/drift"
+	"github.com/betulaydurmuss/keelson/internal/project"
+	"github.com/betulaydurmuss/keelson/internal/schema"
 )
 
 func place(file string, line int) string {
@@ -83,6 +85,43 @@ func short(s string) string {
 		return string(rs[:37]) + "..."
 	}
 	return s
+}
+
+// Value is a setting of one environment.
+type Value struct {
+	Path string `json:"path"`
+	Text string `json:"text"`
+	Kind string `json:"kind"`
+	File string `json:"file"`
+	Line int    `json:"line"`
+}
+
+// Values lists the settings of an environment. Secrets are left out unless
+// reveal is set.
+func Values(s *schema.Schema, e *project.Env, reveal bool) []Value {
+	out := []Value{}
+	for _, u := range s.Units(e.Root) {
+		text, _ := s.Show(u.Keys, u.Node)
+		if reveal {
+			text = schema.Compact(u.Node)
+		}
+		out = append(out, Value{u.Path, text, u.Kind.String(), u.File, u.Line})
+	}
+	return out
+}
+
+// Env writes the settings of an environment and where they come from.
+func Env(w io.Writer, format string, vs []Value) error {
+	if format == JSON {
+		return writeJSON(w, vs)
+	}
+	var b strings.Builder
+	var rows [][]string
+	for _, v := range vs {
+		rows = append(rows, []string{v.Path, v.Text, v.Kind, place(v.File, v.Line)})
+	}
+	table(&b, format, []string{"setting", "value", "kind", "from"}, rows)
+	return finish(w, &b)
 }
 
 // Codes lists what is looked for.

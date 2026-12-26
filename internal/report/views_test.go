@@ -65,7 +65,9 @@ func TestDriftAndValues(t *testing.T) {
 	s := harbour(t)
 	rows := drift.Build(s, nil)
 	try(t, map[string]view{
-		"drift": {func(w *strings.Builder, f string) error { return Drift(w, f, []string{"dev", "staging", "prod"}, rows) }, []string{"(hidden) B", "64MiB (default)", "128MiB"}},
+		"drift":  {func(w *strings.Builder, f string) error { return Drift(w, f, []string{"dev", "staging", "prod"}, rows) }, []string{"(hidden) B", "64MiB (default)", "128MiB"}},
+		"values": {func(w *strings.Builder, f string) error { return Env(w, f, Values(s.Schema, s.Env("prod"), false)) }, []string{"config/prod.toml:10", "(hidden)", "postgres://harbour:(hidden)@db"}},
+		"reveal": {func(w *strings.Builder, f string) error { return Env(w, f, Values(s.Schema, s.Env("prod"), true)) }, []string{"nine-anchors"}},
 	})
 	if got := short(strings.Repeat("é", 50)); len([]rune(got)) != 40 {
 		t.Error(got)
