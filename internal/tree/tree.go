@@ -189,6 +189,33 @@ func Split(path string) ([]string, error) {
 	}
 }
 
+// Leaf is a scalar, or a map or list without anything in it.
+type Leaf struct {
+	Keys []string
+	Path string
+	*Node
+}
+
+// Leaves lists what is in a tree, in order.
+func (n *Node) Leaves() []Leaf {
+	var out []Leaf
+	var walk func(n *Node, keys []string)
+	walk = func(n *Node, keys []string) {
+		if len(n.Items) == 0 {
+			if len(keys) > 0 {
+				k := append([]string(nil), keys...)
+				out = append(out, Leaf{k, Join(k...), n})
+			}
+			return
+		}
+		for _, e := range n.Items {
+			walk(e.Value, append(keys, e.Key))
+		}
+	}
+	walk(n, nil)
+	return out
+}
+
 // Line returns the line an error of a reader is about, 0 if unknown.
 func Line(err error) int {
 	var e *Error
