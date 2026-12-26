@@ -14,6 +14,12 @@ func TestLook(t *testing.T) {
 		{"check -quiet -format json DIR", 1, `"level": "warn"`},
 		{"check -stdin env DIR", 1, "-stdin needs -env"},
 		{"check -stdin ini -env dev DIR", 1, "use env, yaml"},
+		{"drift DIR", 0, "128MiB"},
+		{"drift -all -format markdown DIR", 0, "| tides.region | same |"},
+		{"show -env prod DIR", 0, "(hidden)"},
+		{"show -env prod -reveal DIR", 0, "nine-anchors"},
+		{"show DIR", 1, "there is no environment"},
+		{"show -env prod DIR DIR", 1, "name one folder"},
 		{"rules", 0, "yaml-trap"},
 		{"rules -format xml", 2, "use table"},
 	})

@@ -9,12 +9,15 @@ import (
 	"strings"
 
 	"github.com/betulaydurmuss/keelson/internal/check"
+	"github.com/betulaydurmuss/keelson/internal/drift"
 	"github.com/betulaydurmuss/keelson/internal/project"
 	"github.com/betulaydurmuss/keelson/internal/report"
 )
 
 func init() {
 	register(command{"check", "check the files of all environments", checkCmd})
+	register(command{"drift", "lay the environments side by side", driftCmd})
+	register(command{"show", "list the settings of an environment", showCmd})
 	register(command{"rules", "list what is looked for", rulesCmd})
 }
 
@@ -122,6 +125,45 @@ func piped(p *project.Snapshot, env, format string) (*project.Env, error) {
 		return nil, errors.New("-stdin: the text is larger than 4 MiB")
 	}
 	return p.Try(env, format, string(b)), nil
+}
+
+func driftCmd(args []string, stdout, stderr io.Writer) error {
+	fs := newSource("drift", stderr)
+	format := formatFlag(fs.flags)
+	all := fs.Bool("all", false, "list settings that are the same everywhere, too")
+	p, err := fs.open(args)
+	if err != nil {
+		return err
+	}
+	rows := drift.Build(p, check.Run(p))
+	if !*all {
+		rows = slices.DeleteFunc(rows, func(r drift.Row) bool { return r.State == drift.Same })
+	}
+	var names []string
+	for _, e := range p.Envs {
+		names = append(names, e.Name)
+	}
+	return report.Drift(stdout, *format, names, rows)
+}
+
+func showCmd(args []string, stdout, stderr io.Writer) error {
+	fs := newSource("show", stderr)
+	format, env := formatFlag(fs.flags), envFlag(fs.flags)
+	reveal := fs.Bool("reveal", false, "write secrets, too")
+	p, err := fs.open(args)
+	if err != nil {
+		return err
+	}
+	e, err := pick(p, *env)
+	if err != nil {
+		return err
+	}
+	for _, f := range e.Files {
+		if f.Err != nil {
+			fmt.Fprintf(stderr, "keelson show: %s is left out: %v\n", f.Name, f.Err)
+		}
+	}
+	return report.Env(stdout, *format, report.Values(p.Schema, e, *reveal))
 }
 
 func rulesCmd(args []string, stdout, stderr io.Writer) error {
