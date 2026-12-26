@@ -29,10 +29,14 @@ var Codes = []Code{
 	{"out-of-range", Bad, "The value is too small or too large", "The limits are there because something breaks beyond them.", "Change the value, or the limits."},
 	{"no-match", Bad, "The value does not match the pattern", "It has another shape than what reads it expects.", "Change the value, or the pattern."},
 	{"duplicate-key", Bad, "A setting is written twice in one file", "Only the last one counts, and some readers refuse the file.", "Remove one of the two."},
+	{"placeholder", Warn, "A value that was meant to be replaced", "It came from an example and was never filled in.", "Put in the real value."},
+	{"short-secret", Warn, "A short secret in a live environment", "Less than 12 letters can be guessed.", "Use a long random value."},
+	{"loopback", Warn, "A live environment points at its own machine", "It often comes from a file for development.", "Name the real host, or allow it in the schema with example set to that value."},
 	{"yaml-trap", Warn, "A value that YAML readers do not agree on", "One reads a text where another reads true, or a number.", "Put it in quotes."},
 	{"unresolved", Warn, "A variable that is not set above", "It is left as it is written or becomes empty.", "Set the variable first, or put the value in single quotes if the $ is part of it."},
 	{"deprecated", Warn, "A setting that is on its way out", "The schema says what to use instead.", "Move to the new setting."},
 	{"wrong-place", Warn, "A setting where it does not belong", "The schema limits it to other environments.", "Remove it here, or add the environment to only."},
+	{"stray-space", Info, "Spaces around a value", "They are part of it and hard to see.", "Take them out."},
 	{"repeated", Info, "A file sets the value again that it had", "The line does nothing now, but will hide a later change below it.", "Remove the upper one."},
 }
 

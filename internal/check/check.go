@@ -110,6 +110,9 @@ func (c *checker) unit(e *project.Env, u tree.Leaf) {
 	if r != nil {
 		c.value(e, u, r)
 	}
+	for _, l := range append(u.Leaves(), u) {
+		c.look(e, u.Path, append(slices.Clone(u.Keys), l.Keys...), l.Node, r)
+	}
 }
 
 func (c *checker) value(e *project.Env, u tree.Leaf, r *schema.Rule) {
