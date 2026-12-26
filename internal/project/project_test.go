@@ -1,10 +1,66 @@
 package project
 
 import (
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/betulaydurmuss/keelson/internal/tree"
 )
+
+// folder writes files in the way "name", "text", ...
+func folder(t *testing.T, files ...string) string {
+	t.Helper()
+	dir := t.TempDir()
+	for i := 0; i < len(files); i += 2 {
+		put(t, dir, files[i], files[i+1])
+	}
+	return dir
+}
+
+func put(t *testing.T, dir, name, text string) {
+	t.Helper()
+	p := filepath.Join(dir, name)
+	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+const schemaText = "environments:\n  dev: [base.yaml, conf/dev.toml]\n  prod: {files: [base.yaml, 'local.json?', gone.json, bad.json], live: true}\n"
+
+func TestLoad(t *testing.T) {
+	dir := folder(t, "keelson.yaml", schemaText, "base.yaml", "a: 1\nb: {c: x, d: y}\n", "conf/dev.toml", "a = 2\n[b]\nd = 'z'\n", "bad.json", "{\n \"a\": 1,\n}")
+	s, err := Load(filepath.Join(dir, "conf"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dev, prod := s.Env("dev"), s.Env("prod")
+	if s.Dir != dir || dev.Root.Get("a").Text != "2" || dev.Root.Get("b").Get("c").Text != "x" || dev.Root.Get("b").Get("d").File != "conf/dev.toml" || len(dev.Overs) != 2 || dev.Overs[0].Below.File != "base.yaml" {
+		t.Errorf("%+v", dev)
+	}
+	f := prod.Files
+	if len(f) != 4 || !f[1].Missing || !f[1].Optional || !f[2].Missing || f[2].Optional || tree.Line(f[3].Err) != 3 || prod.Root.Get("a").Text != "1" || !prod.Live {
+		t.Errorf("%+v", f)
+	}
+	if s.Env("test") != nil {
+		t.Error("an environment out of nowhere")
+	}
+}
+
+func TestLoadRefuses(t *testing.T) {
+	for text, want := range map[string]string{"a: [": "keelson.yaml: line 1", "keys: {}": "keelson.yaml: line 1", "- a": "settings are a map"} {
+		if _, err := Load(folder(t, "keelson.yaml", text)); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%q: %v", text, err)
+		}
+	}
+	if _, err := Load(filepath.Join(t.TempDir(), "gone")); err == nil {
+		t.Error("loaded nothing")
+	}
+}
 
 func TestFormats(t *testing.T) {
 	for name, want := range map[string]string{".env": "env", ".env.prod": "env", "x/prod.env": "env", "a.YML": "yaml", "a.toml": "toml", "a.json": "json", "a.ini": "", "env": ""} {
