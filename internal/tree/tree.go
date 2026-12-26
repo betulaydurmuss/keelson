@@ -1,0 +1,199 @@
+// Package tree is what all file formats are read into: values with the
+// place they were written at.
+package tree
+
+import (
+	"errors"
+	"fmt"
+	"strconv"
+	"strings"
+)
+
+// Kind is the kind of a value.
+type Kind int
+
+// Kinds of values.
+const (
+	Null Kind = iota
+	Bool
+	Int
+	Float
+	String
+	Time
+	List
+	Map
+)
+
+var kindNames = []string{"null", "bool", "int", "number", "string", "time", "list", "map"}
+
+func (k Kind) String() string { return kindNames[k] }
+
+// MarshalText writes the name of a kind.
+func (k Kind) MarshalText() ([]byte, error) { return []byte(k.String()), nil }
+
+// Node is a value. Text holds scalars in one spelling: numbers without
+// underscores, true and false in small letters.
+type Node struct {
+	Kind  Kind
+	Text  string
+	Items []Entry // of maps and lists, in the order of the file
+	File  string
+	Line  int
+	Col   int
+	// Loose values come from a format without types, so that "8080" may
+	// be a number.
+	Loose bool
+}
+
+// Entry is a value under its key. In lists the key is the position.
+type Entry struct {
+	Key   string
+	Line  int
+	Col   int
+	Value *Node
+}
+
+// Get returns the value under a key, nil if there is none.
+func (n *Node) Get(key string) *Node {
+	if n == nil {
+		return nil
+	}
+	if i := n.find(key); i >= 0 {
+		return n.Items[i].Value
+	}
+	return nil
+}
+
+// find returns the place of a key, -1 if it is not there.
+func (n *Node) find(key string) int {
+	if n.Kind == List {
+		if i, err := strconv.Atoi(key); err == nil && i >= 0 && i < len(n.Items) && n.Items[i].Key == key {
+			return i
+		}
+		return -1
+	}
+	for i := range n.Items {
+		if n.Items[i].Key == key {
+			return i
+		}
+	}
+	return -1
+}
+
+// Set puts a value under a key and tells whether the key is new.
+func (n *Node) Set(e Entry) bool {
+	if i := n.find(e.Key); i >= 0 {
+		n.Items[i] = e
+		return false
+	}
+	n.Items = append(n.Items, e)
+	return true
+}
+
+// Size counts a node and everything below it.
+func (n *Node) Size() int {
+	total := 1
+	for _, e := range n.Items {
+		total += e.Value.Size()
+	}
+	return total
+}
+
+// Note is something a reader noticed that does not stop it.
+type Note struct {
+	Code string
+	Line int
+	Col  int
+	Path string
+	Text string
+}
+
+// Codes of notes.
+const (
+	Duplicate  = "duplicate-key"
+	Trap       = "yaml-trap"
+	Unresolved = "unresolved"
+)
+
+// Doc is a file that was read.
+type Doc struct {
+	Root  *Node
+	Notes []Note
+}
+
+// Error is a mistake at a place in a file.
+type Error struct {
+	Line int
+	Col  int
+	Msg  string
+}
+
+func (e *Error) Error() string { return fmt.Sprintf("line %d, column %d: %s", e.Line, e.Col, e.Msg) }
+
+// Name writes the file into all nodes below n.
+func (n *Node) Name(file string) {
+	n.File = file
+	for _, e := range n.Items {
+		e.Value.Name(file)
+	}
+}
+
+// Join writes a path. Keys that hold a dot, a star or nothing are quoted.
+func Join(keys ...string) string {
+	out := make([]string, len(keys))
+	for i, k := range keys {
+		if k == "" || strings.ContainsAny(k, ".*\"\\\n") {
+			k = strconv.Quote(k)
+		}
+		out[i] = k
+	}
+	return strings.Join(out, ".")
+}
+
+// Split reads a path. A star is returned as it is; a quoted one comes with
+// its quotes, so that the two stay apart.
+func Split(path string) ([]string, error) {
+	var out []string
+	for rest := path; ; {
+		key := ""
+		if strings.HasPrefix(rest, `"`) {
+			q, err := strconv.QuotedPrefix(rest)
+			if err != nil {
+				return nil, fmt.Errorf("path %.60q has a quote without an end", path)
+			}
+			rest = rest[len(q):]
+			if key, err = strconv.Unquote(q); err != nil {
+				return nil, fmt.Errorf("path %.60q: %w", path, err)
+			}
+			if key == "*" || key == "**" {
+				key = q
+			}
+		} else {
+			i := strings.IndexByte(rest, '.')
+			if i < 0 {
+				i = len(rest)
+			}
+			key, rest = rest[:i], rest[i:]
+			if key == "" {
+				return nil, fmt.Errorf("path %.60q has an empty part", path)
+			}
+		}
+		out = append(out, key)
+		if rest == "" {
+			return out, nil
+		}
+		if rest[0] != '.' {
+			return nil, fmt.Errorf("path %.60q goes on after a quote", path)
+		}
+		rest = rest[1:]
+	}
+}
+
+// Line returns the line an error of a reader is about, 0 if unknown.
+func Line(err error) int {
+	var e *Error
+	if errors.As(err, &e) {
+		return e.Line
+	}
+	return 0
+}
