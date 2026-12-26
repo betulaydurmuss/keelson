@@ -55,6 +55,7 @@ func TestAnswers(t *testing.T) {
 		{"GET", "/api/findings", "", 200, []string{"out-of-range", `"file":"config/prod.toml","line":10`}},
 		{"GET", "/api/env?name=prod", "", 200, []string{`"live":true`, `"hides":[{"text":"24","file":"config/base.yaml"`, `"values":9`}},
 		{"GET", "/api/env?name=qa", "", 404, []string{"no such environment"}},
+		{"GET", "/api/schema", "", 200, []string{`"path":"docks.*.depth"`, `"extra":"warn"`}},
 		{"GET", "/api/codes", "", 200, []string{"yaml-trap"}},
 		{"DELETE", "/api/codes", "", 405, nil},
 	} {
@@ -65,6 +66,19 @@ func TestAnswers(t *testing.T) {
 		for _, w := range x.want {
 			if !strings.Contains(body, w) {
 				t.Errorf("%s %s: no %s in %.900s", x.method, x.path, w, body)
+			}
+		}
+	}
+}
+
+// No answer may hold a secret of the made-up project.
+func TestNoSecrets(t *testing.T) {
+	s := newServer(t, nil)
+	for _, p := range []string{"/api/meta", "/api/board", "/api/findings", "/api/env?name=dev", "/api/env?name=staging", "/api/env?name=prod", "/api/schema"} {
+		_, body := ask(t, s, "GET", p, "")
+		for _, w := range []string{"not-a-key-only", "session-for-development", "low-tide", "made-up-key", "grey-gulls", "nine-anchors", "CHANGE_ME", "harbour:harbour"} {
+			if strings.Contains(body, w) {
+				t.Errorf("%s tells %q", p, w)
 			}
 		}
 	}

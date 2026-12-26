@@ -8,6 +8,7 @@ import (
 	"github.com/betulaydurmuss/keelson/internal/drift"
 	"github.com/betulaydurmuss/keelson/internal/project"
 	"github.com/betulaydurmuss/keelson/internal/report"
+	"github.com/betulaydurmuss/keelson/internal/schema"
 	"github.com/betulaydurmuss/keelson/internal/tree"
 )
 
@@ -115,4 +116,18 @@ func (s *Server) env(w http.ResponseWriter, r *http.Request) {
 		Files  []layer   `json:"files"`
 		Values []setting `json:"values"`
 	}{e.Name, e.Live, files, values})
+}
+
+// schema sends the rules; defaults of secrets stay here.
+func (s *Server) schema(w http.ResponseWriter, _ *http.Request) {
+	out := *s.now().Schema
+	out.Rules = []*schema.Rule{}
+	for _, r := range s.now().Schema.Rules {
+		c := *r
+		if c.Secret && c.HasDefault {
+			c.Default = schema.Hidden
+		}
+		out.Rules = append(out.Rules, &c)
+	}
+	writeJSON(w, http.StatusOK, out)
 }
