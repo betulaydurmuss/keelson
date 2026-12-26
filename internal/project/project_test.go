@@ -93,3 +93,46 @@ func TestTry(t *testing.T) {
 		t.Error("read half a file")
 	}
 }
+
+func TestWatch(t *testing.T) {
+	dir := folder(t, "keelson.yaml", "environments: {dev: a.env}", "a.env", "A=1")
+	l, err := Watch(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	changes, cancel := l.Subscribe()
+	defer cancel()
+	told := func() bool {
+		l.Refresh()
+		select {
+		case <-changes:
+			return true
+		default:
+			return false
+		}
+	}
+	if told() {
+		t.Error("told about nothing")
+	}
+	put(t, dir, "a.env", "A=20")
+	if !told() {
+		t.Error("a change went unnoticed")
+	}
+	if s, n, _ := l.Now(); s.Env("dev").Root.Get("A").Text != "20" || n != 2 {
+		t.Error("the old value")
+	}
+	put(t, dir, "keelson.yaml", "environments: [")
+	if !told() || told() {
+		t.Error("a broken schema has to be told once")
+	}
+	if s, _, msg := l.Now(); s == nil || !strings.Contains(msg, "keelson.yaml") {
+		t.Error(msg)
+	}
+	put(t, dir, "keelson.yaml", "environments: {dev: a.env, prod: a.env}")
+	if !told() {
+		t.Error("mended without a word")
+	}
+	if s, _, msg := l.Now(); msg != "" || len(s.Envs) != 2 {
+		t.Error(msg)
+	}
+}
