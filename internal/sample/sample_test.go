@@ -59,3 +59,10 @@ func TestYAML(t *testing.T) {
 		t.Error("nothing to write")
 	}
 }
+
+func TestMarkdown(t *testing.T) {
+	want := "| Setting | Takes | Default | What it is for |\n| --- | --- | --- | --- |\n| `A` | int, at least 1, at most 5 | `2` | how \\*many\\* |\n| `B_KEY` | string |  | Deprecated: use C\\_D |\n"
+	if got := Markdown(read(t, "  A: {type: int, min: 1, max: 5, default: 2, description: how *many*}\n  B_KEY: {deprecated: use C_D}\n")); got != want {
+		t.Errorf("%s", got)
+	}
+}

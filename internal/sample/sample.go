@@ -182,3 +182,23 @@ func scalar(r *schema.Rule) string {
 	}
 	return quote(v)
 }
+
+var cell = strings.NewReplacer("|", `\|`, "\n", " ", "<", "&lt;", "*", `\*`, "_", `\_`)
+
+// Markdown writes a table of all settings.
+func Markdown(s *schema.Schema) string {
+	var b strings.Builder
+	b.WriteString("| Setting | Takes | Default | What it is for |\n| --- | --- | --- | --- |\n")
+	for _, r := range s.Rules {
+		def := ""
+		if r.HasDefault && !r.Secret {
+			def = "`" + strings.ReplaceAll(r.Default, "|", `\|`) + "`"
+		}
+		text := cell.Replace(strings.TrimSpace(r.Description))
+		if r.Deprecated != "" {
+			text = strings.TrimSpace(text + " Deprecated: " + cell.Replace(r.Deprecated))
+		}
+		b.WriteString("| `" + r.Path + "` | " + cell.Replace(about(r)) + " | " + def + " | " + text + " |\n")
+	}
+	return b.String()
+}
