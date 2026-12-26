@@ -1,6 +1,9 @@
 package server
 
 import (
+	"encoding/json"
+	"fmt"
+	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -57,6 +60,11 @@ func TestAnswers(t *testing.T) {
 		{"GET", "/api/env?name=qa", "", 404, []string{"no such environment"}},
 		{"GET", "/api/schema", "", 200, []string{`"path":"docks.*.depth"`, `"extra":"warn"`}},
 		{"GET", "/api/codes", "", 200, []string{"yaml-trap"}},
+		{"POST", "/api/try", `{"env": "prod", "format": "env", "text": "SESSION_SECRET=short\nPORT"}`, 200, []string{"unreadable", `"line":2`}},
+		{"POST", "/api/try", `{"env": "prod", "format": "yaml", "text": "SESSION_SECRET: 'hush hush'"}`, 200, []string{"out-of-range", "short-secret", `"text":"(hidden)"`}},
+		{"POST", "/api/try", `{"env": "qa"}`, 400, []string{"no such environment"}},
+		{"POST", "/api/try", `x`, 400, []string{"send"}},
+		{"POST", "/api/try", `{"text": "` + strings.Repeat("x", maxText) + `"}`, 400, []string{"1 MiB"}},
 		{"DELETE", "/api/codes", "", 405, nil},
 	} {
 		code, body := ask(t, s, x.method, x.path, x.body)
@@ -80,6 +88,58 @@ func TestNoSecrets(t *testing.T) {
 			if strings.Contains(body, w) {
 				t.Errorf("%s tells %q", p, w)
 			}
+		}
+	}
+}
+
+func TestGuard(t *testing.T) {
+	open, closed := newServer(t, nil), newServer(t, func(o *Options) { o.Token = "tea" })
+	for _, x := range []struct {
+		s    *Server
+		path string
+		head []string
+		want int
+	}{
+		{open, "/api/meta", nil, 200},
+		{open, "/api/meta", []string{"Host", "localhost:8775"}, 200},
+		{open, "/api/meta", []string{"Host", "[::1]:8775"}, 200},
+		{open, "/api/meta", []string{"Host", "rebound.example.com"}, 403},
+		{closed, "/api/meta", nil, 401},
+		{closed, "/api/meta?token=coffee", nil, 401},
+		{closed, "/api/meta?token=tea", nil, 200},
+		{closed, "/api/meta", []string{"Authorization", "Bearer tea", "Host", "panel.example.com"}, 200},
+		{closed, "/healthz", nil, 200},
+	} {
+		if code, body := ask(t, x.s, "GET", x.path, "", x.head...); code != x.want {
+			t.Errorf("%s %v: %d %s", x.path, x.head, code, body)
+		}
+	}
+	if code, _ := ask(t, open, "POST", "/api/try", `{"env": "dev"}`, "Origin", "https://example.com"); code != http.StatusForbidden {
+		t.Errorf("a foreign page got %d", code)
+	}
+}
+
+// A large text must not keep the server busy.
+func TestTryLarge(t *testing.T) {
+	s := newServer(t, nil)
+	var env, yaml, toml strings.Builder
+	for i := range 10000 {
+		fmt.Fprintf(&env, "K%d=v\n", i)
+		fmt.Fprintf(&yaml, "K%d: v\n", i)
+		fmt.Fprintf(&toml, "K%d = 1\n", i)
+	}
+	long := strings.Repeat("x\n ", 50000)
+	for name, in := range map[string][2]string{"env": {"env", env.String()}, "yaml": {"yaml", yaml.String()}, "toml": {"toml", toml.String()}, "plain": {"yaml", "a: " + long}, "quoted": {"yaml", "a: \"" + long + "\""}} {
+		body, err := json.Marshal(map[string]string{"env": "prod", "format": in[0], "text": in[1]})
+		if err != nil {
+			t.Fatal(err)
+		}
+		start := time.Now()
+		code, _ := ask(t, s, "POST", "/api/try", string(body))
+		took := time.Since(start)
+		t.Log(name, took)
+		if code != 200 || took > 20*time.Second {
+			t.Errorf("%s: %d after %v", name, code, took)
 		}
 	}
 }

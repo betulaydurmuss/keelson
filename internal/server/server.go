@@ -63,6 +63,7 @@ func New(opt Options) *Server {
 	s.mux.Handle("GET /api/findings", s.guard(s.findings))
 	s.mux.Handle("GET /api/env", s.guard(s.env))
 	s.mux.Handle("GET /api/schema", s.guard(s.schema))
+	s.mux.Handle("POST /api/try", s.guard(s.try))
 	s.mux.Handle("GET /api/codes", s.guard(func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, check.Codes)
 	}))

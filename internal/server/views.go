@@ -1,6 +1,7 @@
 package server
 
 import (
+	"encoding/json"
 	"net/http"
 	"time"
 
@@ -130,4 +131,29 @@ func (s *Server) schema(w http.ResponseWriter, _ *http.Request) {
 		out.Rules = append(out.Rules, &c)
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+const maxText = 1 << 20
+
+// try checks a text without a file, as one of the environments.
+func (s *Server) try(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Env    string `json:"env"`
+		Format string `json:"format"`
+		Text   string `json:"text"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxText)).Decode(&in); err != nil {
+		writeError(w, http.StatusBadRequest, "send env, format and a text of at most 1 MiB")
+		return
+	}
+	p := s.now()
+	if p.Env(in.Env) == nil {
+		writeError(w, http.StatusBadRequest, "no such environment")
+		return
+	}
+	e := p.Try(in.Env, in.Format, in.Text)
+	writeJSON(w, http.StatusOK, struct {
+		Findings []check.Finding `json:"findings"`
+		Values   []report.Value  `json:"values"`
+	}{check.One(p.Schema, e), report.Values(p.Schema, e, false)})
 }
