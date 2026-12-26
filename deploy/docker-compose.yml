@@ -1,0 +1,19 @@
+# Shows the project in the folder PROJECT read-only. The container listens on
+# all of its own interfaces, but the panel is published on the loopback
+# interface of the host only.
+services:
+  keelson:
+    build:
+      context: ..
+    image: keelson:local
+    command: ["serve", "-addr", "0.0.0.0:8775", "-listen-any", "/project"]
+    environment:
+      KEELSON_TOKEN: ${KEELSON_TOKEN:?set a token}
+    volumes:
+      - ${PROJECT:?name a folder}:/project:ro
+    ports:
+      - "127.0.0.1:8775:8775"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
