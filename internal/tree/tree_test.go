@@ -55,3 +55,19 @@ func TestLeaves(t *testing.T) {
 		t.Error("size or get")
 	}
 }
+
+func TestOver(t *testing.T) {
+	below := table("a", "1", "b", table("c", "2", "d", "3"), "e", "4")
+	above := table("b", table("d", "30", "x", "5"), "e", table("f", "6"))
+	var hidden []string
+	got := Over(below, above, func(path string, b, a *Node) { hidden = append(hidden, path+":"+b.Text+">"+a.Text) })
+	if s := write(got); s != "a=1 b.c=2 b.d=30 b.x=5 e.f=6" {
+		t.Error(s)
+	}
+	if s := strings.Join(hidden, " "); s != "b.d:3>30 e:4>" {
+		t.Error(s)
+	}
+	if write(below) != "a=1 b.c=2 b.d=3 e=4" {
+		t.Error("the lower tree changed")
+	}
+}

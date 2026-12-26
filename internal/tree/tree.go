@@ -216,6 +216,29 @@ func (n *Node) Leaves() []Leaf {
 	return out
 }
 
+// Over lays one tree over another: maps are joined key by key, everything
+// else is replaced. Neither is changed. replaced is called with the path,
+// the value below and the one that hides it.
+func Over(below, above *Node, replaced func(path string, below, above *Node)) *Node {
+	return over(below, above, nil, replaced)
+}
+
+func over(below, above *Node, keys []string, replaced func(string, *Node, *Node)) *Node {
+	if below == nil || below.Kind != Map || above.Kind != Map {
+		if below != nil && replaced != nil && len(keys) > 0 {
+			replaced(Join(keys...), below, above)
+		}
+		return above
+	}
+	out := *below
+	out.Items = append([]Entry(nil), below.Items...)
+	for _, e := range above.Items {
+		e.Value = over(below.Get(e.Key), e.Value, append(keys, e.Key), replaced)
+		out.Set(e)
+	}
+	return &out
+}
+
 // Line returns the line an error of a reader is about, 0 if unknown.
 func Line(err error) int {
 	var e *Error
