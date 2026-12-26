@@ -53,6 +53,8 @@ func TestAnswers(t *testing.T) {
 		{"GET", "/api/meta", "", 200, []string{`"mode":"demo"`, `"name":"prod","live":true`, `"bad":6`, `"count":1`}},
 		{"GET", "/api/board", "", 200, []string{`"path":"server.port","state":"same"`, `"mark":"B"`, `"state":"default"`, `"state":"outside"`}},
 		{"GET", "/api/findings", "", 200, []string{"out-of-range", `"file":"config/prod.toml","line":10`}},
+		{"GET", "/api/env?name=prod", "", 200, []string{`"live":true`, `"hides":[{"text":"24","file":"config/base.yaml"`, `"values":9`}},
+		{"GET", "/api/env?name=qa", "", 404, []string{"no such environment"}},
 		{"GET", "/api/codes", "", 200, []string{"yaml-trap"}},
 		{"DELETE", "/api/codes", "", 405, nil},
 	} {

@@ -7,6 +7,8 @@ import (
 	"github.com/betulaydurmuss/keelson/internal/check"
 	"github.com/betulaydurmuss/keelson/internal/drift"
 	"github.com/betulaydurmuss/keelson/internal/project"
+	"github.com/betulaydurmuss/keelson/internal/report"
+	"github.com/betulaydurmuss/keelson/internal/tree"
 )
 
 // state is what the head of the page shows and what the stream sends.
@@ -55,4 +57,62 @@ func (s *Server) board(w http.ResponseWriter, _ *http.Request) {
 
 func (s *Server) findings(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, check.Run(s.now()))
+}
+
+// layer is a file of an environment.
+type layer struct {
+	Name     string `json:"name"`
+	Missing  bool   `json:"missing,omitempty"`
+	Optional bool   `json:"optional,omitempty"`
+	Error    string `json:"error,omitempty"`
+	Values   int    `json:"values"` // that count in the end
+}
+
+// hides is a value of an earlier file that no longer counts.
+type hides struct {
+	Text string `json:"text"`
+	File string `json:"file"`
+	Line int    `json:"line"`
+}
+
+type setting struct {
+	report.Value
+	Hides []hides `json:"hides,omitempty"`
+}
+
+func (s *Server) env(w http.ResponseWriter, r *http.Request) {
+	p := s.now()
+	e := p.Env(r.URL.Query().Get("name"))
+	if e == nil {
+		writeError(w, http.StatusNotFound, "no such environment")
+		return
+	}
+	over := map[string][]hides{}
+	for _, o := range e.Overs {
+		keys, err := tree.Split(o.Path)
+		if err != nil {
+			continue
+		}
+		text, _ := p.Schema.Show(keys, o.Below)
+		over[o.Path] = append(over[o.Path], hides{text, o.Below.File, o.Below.Line})
+	}
+	values, used := []setting{}, map[string]int{}
+	for _, v := range report.Values(p.Schema, e, false) {
+		values = append(values, setting{v, over[v.Path]})
+		used[v.File]++
+	}
+	files := []layer{}
+	for _, f := range e.Files {
+		l := layer{Name: f.Name, Missing: f.Missing, Optional: f.Optional, Values: used[f.Name]}
+		if f.Err != nil {
+			l.Error = f.Err.Error()
+		}
+		files = append(files, l)
+	}
+	writeJSON(w, http.StatusOK, struct {
+		Name   string    `json:"name"`
+		Live   bool      `json:"live"`
+		Files  []layer   `json:"files"`
+		Values []setting `json:"values"`
+	}{e.Name, e.Live, files, values})
 }
